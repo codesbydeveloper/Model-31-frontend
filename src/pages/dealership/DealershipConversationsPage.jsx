@@ -15,6 +15,18 @@ import dealershipConversationService from '../../services/api/dealershipConversa
 
 const SEARCH_DEBOUNCE_MS = 400
 
+function senderLabel(sender) {
+  const value = String(sender || '').toUpperCase()
+  if (value.includes('CUSTOMER')) return 'Buyer'
+  if (value === 'AI') return 'Email reply'
+  if (value === 'STAFF') return 'Staff'
+  return sender || 'Message'
+}
+
+function threadDetail(thread) {
+  return [thread?.source, thread?.vehicle, thread?.email].filter(Boolean).join(' · ')
+}
+
 export default function DealershipConversationsPage() {
   const { showToast } = useToast()
   const [params] = useSearchParams()
@@ -96,17 +108,19 @@ export default function DealershipConversationsPage() {
     }
   }
 
+  const selectedThread = threads.find((thread) => thread.id === selectedId)
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
       <Breadcrumbs />
       <PageHeader
         title="Conversations"
-        description="Monitor AI and agent conversations for dealership leads."
+        description="Email threads for leads from CarGurus, Autotrader, Craigslist, Facebook, and the website."
         actions={
           <SearchInput
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search conversations"
+            placeholder="Search name, email, car, or message"
             className="w-full sm:w-72"
           />
         }
@@ -139,7 +153,12 @@ export default function DealershipConversationsPage() {
                     }`}
                   >
                     <p className="text-sm font-medium">{thread.customerName}</p>
-                    <p className="text-xs text-[var(--text-muted)]">{thread.id}</p>
+                    {threadDetail(thread) ? (
+                      <p className="truncate text-xs text-[var(--text-muted)]">{threadDetail(thread)}</p>
+                    ) : null}
+                    <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">
+                      {thread.lastMessage || 'No email yet'}
+                    </p>
                   </button>
                 </li>
               ))}
@@ -147,14 +166,15 @@ export default function DealershipConversationsPage() {
           </Card>
           <Card className="flex max-h-[70vh] flex-col p-4">
             <div className="mb-3 border-b border-[var(--border-default)] pb-2">
-              <p className="font-semibold">
-                {threads.find((thread) => thread.id === selectedId)?.customerName || 'Thread'}
-              </p>
+              <p className="font-semibold">{selectedThread?.customerName || 'Thread'}</p>
+              {threadDetail(selectedThread) ? (
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{threadDetail(selectedThread)}</p>
+              ) : null}
             </div>
             <div className="flex-1 space-y-2 overflow-y-auto">
               {messages.length === 0 ? (
                 <p className="text-sm text-[var(--text-secondary)]">
-                  No messages for this lead yet.
+                  No email on this lead yet.
                 </p>
               ) : (
                 messages.map((m) => (
@@ -167,9 +187,9 @@ export default function DealershipConversationsPage() {
                     }`}
                   >
                     <p className="text-[11px] font-medium uppercase text-[var(--text-muted)]">
-                      {m.sender}
+                      {senderLabel(m.sender)}
                     </p>
-                    <p>{m.text}</p>
+                    <p className="whitespace-pre-wrap">{m.text}</p>
                     {m.timestamp ? (
                       <p className="mt-1 text-[11px] text-[var(--text-muted)]">{m.timestamp}</p>
                     ) : null}

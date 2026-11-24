@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Check, Copy, Eye, EyeOff } from 'lucide-react'
 import PageHeader from '../../components/layout/PageHeader'
 import Breadcrumbs from '../../components/layout/Breadcrumbs'
 import Card from '../../components/common/Card'
@@ -60,6 +61,12 @@ const EMPTY_SMS = {
   connected: false,
 }
 
+const EMPTY_EMAIL = {
+  dealershipName: '',
+  managerMobile: '',
+  managerEmail: '',
+}
+
 function needsProfileId(providerType) {
   return PROFILE_PROVIDERS.has(providerType)
 }
@@ -96,6 +103,164 @@ function validateSms(form) {
   return errors
 }
 
+function validateEmailOnly(form) {
+  const errors = {}
+  const name = String(form.dealershipName || '').trim()
+  if (!name) errors.dealershipName = 'Enter the dealership name.'
+  else if (name.length > 191) errors.dealershipName = 'Dealership name is too long.'
+
+  const managerMobile = String(form.managerMobile || '').replace(/\s/g, '')
+  if (!managerMobile) {
+    errors.managerMobile = 'Enter the manager’s personal cell phone.'
+  } else if (!/^\+[1-9]\d{7,14}$/.test(managerMobile)) {
+    errors.managerMobile = 'Start with + and the country code, like +13059998888.'
+  }
+
+  const managerEmail = String(form.managerEmail || '').trim()
+  if (!managerEmail) {
+    errors.managerEmail = 'Enter the manager’s email.'
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(managerEmail)) {
+    errors.managerEmail = 'Enter a valid email, like manager@miamimotors.com.'
+  }
+  return errors
+}
+
+function formatSyncedAt(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+function TextAccountForm({
+  sms,
+  smsErrors,
+  showSecret,
+  onToggleSecret,
+  savingSms,
+  onChange,
+  onSave,
+  title,
+  hint,
+}) {
+  const profileNeeded = needsProfileId(sms.providerType)
+
+  return (
+    <div className="grid gap-4">
+      {title && <h3 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h3>}
+      {hint && <p className="text-sm text-[var(--text-secondary)]">{hint}</p>}
+      <Select
+        label="Text company"
+        name="providerType"
+        value={sms.providerType}
+        error={smsErrors.providerType}
+        options={PROVIDERS}
+        onChange={(event) => onChange({ providerType: event.target.value })}
+      />
+      <Input
+        label="Account key"
+        name="accountSid"
+        value={sms.accountSid}
+        error={smsErrors.accountSid}
+        placeholder="The account ID from the text company"
+        autoComplete="off"
+        onChange={(event) => onChange({ accountSid: event.target.value })}
+      />
+      <div>
+        <Input
+          label="Secret key"
+          name="authToken"
+          type={showSecret ? 'text' : 'password'}
+          value={sms.authToken}
+          error={smsErrors.authToken}
+          placeholder={sms.hasAuthToken ? 'Leave blank to keep the saved secret' : 'The secret key from the text company'}
+          autoComplete="new-password"
+          onChange={(event) => onChange({ authToken: event.target.value })}
+        />
+        <button
+          type="button"
+          className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--brand-accent)] hover:underline"
+          onClick={onToggleSecret}
+        >
+          {showSecret ? <EyeOff size={14} /> : <Eye size={14} />}
+          {showSecret ? 'Hide secret key' : 'Show secret key'}
+        </button>
+      </div>
+      {profileNeeded && (
+        <Input
+          label="Extra ID"
+          name="carrierProfileId"
+          value={sms.carrierProfileId}
+          error={smsErrors.carrierProfileId}
+          placeholder={sms.providerType === 'Sinch' ? 'Sinch service plan ID' : 'Bandwidth application ID'}
+          autoComplete="off"
+          onChange={(event) => onChange({ carrierProfileId: event.target.value })}
+        />
+      )}
+      <Input
+        label="Phone number customers text"
+        name="phoneNumber"
+        value={sms.phoneNumber}
+        error={smsErrors.phoneNumber}
+        placeholder="+13051112222"
+        autoComplete="off"
+        onChange={(event) => onChange({ phoneNumber: event.target.value })}
+      />
+      <div>
+        <Input
+          label="Manager’s mobile"
+          name="managerMobile"
+          value={sms.managerMobile}
+          error={smsErrors.managerMobile}
+          placeholder="+13059998888"
+          autoComplete="off"
+          onChange={(event) => onChange({ managerMobile: event.target.value })}
+        />
+        <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+          Enter the BDC Manager or Sales Manager’s personal cell phone (do not enter a dealership landline).
+        </p>
+      </div>
+      <div>
+        <Input
+          label="Manager’s email"
+          name="managerEmail"
+          type="email"
+          value={sms.managerEmail}
+          error={smsErrors.managerEmail}
+          placeholder="manager@miamimotors.com"
+          autoComplete="off"
+          onChange={(event) => onChange({ managerEmail: event.target.value })}
+        />
+        <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+          Deal sheets are emailed here when a buyer arrives or an appointment is booked.
+        </p>
+      </div>
+      <Select
+        label="Dealership timezone"
+        name="timezone"
+        value={sms.timezone}
+        error={smsErrors.timezone}
+        options={TIMEZONES}
+        onChange={(event) => onChange({ timezone: event.target.value })}
+      />
+      <p className="text-xs text-[var(--text-secondary)]">
+        Texts that arrive at night are answered at 8 AM in this timezone. If a customer texts STOP, they are not texted again.
+      </p>
+      <div className="flex justify-end">
+        <Button onClick={onSave} disabled={savingSms}>
+          {savingSms ? <LoadingSpinner size={16} /> : 'Save text account'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 export default function DealershipSettingsPage() {
   const { user } = useAuth()
   const { showToast } = useToast()
@@ -111,12 +276,19 @@ export default function DealershipSettingsPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [savingSms, setSavingSms] = useState(false)
+  const [emailAi, setEmailAi] = useState(null)
+  const [textChoice, setTextChoice] = useState(null)
+  const [emailForm, setEmailForm] = useState(EMPTY_EMAIL)
+  const [emailErrors, setEmailErrors] = useState({})
+  const [activating, setActivating] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
-    const [settingsResult, smsResult] = await Promise.allSettled([
+    const [settingsResult, smsResult, emailResult] = await Promise.allSettled([
       dealershipSettingsService.getDealershipSettings(),
       dealershipSettingsService.getDealershipSmsAccount(),
+      dealershipSettingsService.getEmailAi(),
     ])
 
     if (settingsResult.status === 'fulfilled') {
@@ -125,23 +297,43 @@ export default function DealershipSettingsPage() {
       showToast(settingsResult.reason?.message || 'Unable to load settings.', 'error')
     }
 
+    let loadedSms = null
     if (smsResult.status === 'fulfilled' && smsResult.value) {
-      const loaded = smsResult.value
-      const hideDetails = Boolean(loaded.connected)
+      loadedSms = smsResult.value
+      const hideDetails = Boolean(loadedSms.connected)
       setSms({
         ...EMPTY_SMS,
-        ...loaded,
+        ...loadedSms,
         authToken: '',
-        accountSid: hideDetails ? '' : loaded.accountSid,
-        phoneNumber: hideDetails ? '' : loaded.phoneNumber,
-        carrierProfileId: hideDetails ? '' : loaded.carrierProfileId || '',
+        accountSid: hideDetails ? '' : loadedSms.accountSid,
+        phoneNumber: hideDetails ? '' : loadedSms.phoneNumber,
+        carrierProfileId: hideDetails ? '' : loadedSms.carrierProfileId || '',
       })
     } else if (smsResult.status === 'rejected' && settingsResult.status === 'fulfilled') {
       showToast(smsResult.reason?.message || 'Unable to load text message settings.', 'error')
     }
 
+    if (emailResult.status === 'fulfilled' && emailResult.value) {
+      const loadedEmail = emailResult.value
+      setEmailAi(loadedEmail)
+      setEmailForm({
+        dealershipName: loadedEmail.dealershipName || user?.dealership || '',
+        managerMobile: loadedEmail.managerMobile || loadedSms?.managerMobile || '',
+        managerEmail: loadedEmail.managerEmail || loadedSms?.managerEmail || '',
+      })
+    } else {
+      if (emailResult.status === 'rejected') {
+        showToast(emailResult.reason?.message || 'Unable to load Email AI.', 'error')
+      }
+      setEmailForm({
+        dealershipName: user?.dealership || '',
+        managerMobile: loadedSms?.managerMobile || '',
+        managerEmail: loadedSms?.managerEmail || '',
+      })
+    }
+
     setLoading(false)
-  }, [showToast])
+  }, [showToast, user?.dealership])
 
   useEffect(() => {
     const t = window.setTimeout(() => void load(), 0)
@@ -210,7 +402,60 @@ export default function DealershipSettingsPage() {
     }
   }
 
-  const profileNeeded = needsProfileId(sms.providerType)
+  const updateEmail = (patch) => {
+    setEmailForm((prev) => ({ ...prev, ...patch }))
+    setEmailErrors((prev) => {
+      const next = { ...prev }
+      Object.keys(patch).forEach((key) => {
+        delete next[key]
+      })
+      return next
+    })
+  }
+
+  const activateEmail = async () => {
+    const errors = validateEmailOnly(emailForm)
+    setEmailErrors(errors)
+    if (Object.keys(errors).length > 0) return
+
+    setActivating(true)
+    try {
+      const saved = await dealershipSettingsService.onboardEmailOnly(emailForm)
+      setEmailAi(saved)
+      setCopied(false)
+      showToast(saved.message || 'Email AI is on. Copy the address below.')
+    } catch (err) {
+      showToast(err.message || 'Unable to activate Email AI.', 'error')
+    } finally {
+      setActivating(false)
+    }
+  }
+
+  const copyAddress = async () => {
+    const address = emailAi?.inboundEmail
+    if (!address) return
+    try {
+      await navigator.clipboard.writeText(address)
+      setCopied(true)
+      showToast('Address copied.')
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      showToast('Unable to copy the address.', 'error')
+    }
+  }
+
+  const emailLive = Boolean(emailAi?.inboundEmail) && emailAi?.planType === 'email_only'
+  const planFull = emailAi?.planType === 'full'
+  const textConnected = Boolean(sms.connected || sms.hasAuthToken)
+  const showChoice = !loading && !emailLive && !planFull && !textConnected
+  const showSmsForm = !loading && (planFull || textConnected || textChoice === 'yes' || emailLive)
+  const showEmailForm = showChoice && textChoice === 'no'
+  const syncedAt = formatSyncedAt(emailAi?.lastSyncedAt)
+  const headerBadge = emailLive
+    ? { variant: 'ready', label: 'Connected & Live' }
+    : textConnected
+      ? { variant: 'ready', label: 'Connected' }
+      : { variant: 'pending', label: 'Not connected' }
 
   return (
     <div className="mx-auto w-full max-w-3xl">
@@ -245,14 +490,12 @@ export default function DealershipSettingsPage() {
         <div>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[var(--text-primary)]">Text messages</h2>
-            {!loading && (
-              <Badge variant={sms.connected || sms.hasAuthToken ? 'ready' : 'pending'}>
-                {sms.connected || sms.hasAuthToken ? 'Connected' : 'Not connected'}
-              </Badge>
-            )}
+            {!loading && <Badge variant={headerBadge.variant}>{headerBadge.label}</Badge>}
           </div>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Connect the text account this dealership already has. Customers text that number, and Model 31 replies with this account. The dealership keeps its own text bill and registration.
+            {emailLive
+              ? 'Lead sites and the nightly CRM files send mail to this address. Texting stays off until Twilio is added on this same store.'
+              : 'Connect the text account this dealership already has. Customers text that number, and Model 31 replies with this account. The dealership keeps its own text bill and registration.'}
           </p>
         </div>
 
@@ -262,108 +505,131 @@ export default function DealershipSettingsPage() {
           </div>
         ) : (
           <div className="grid gap-4">
-            <Select
-              label="Text company"
-              name="providerType"
-              value={sms.providerType}
-              error={smsErrors.providerType}
-              options={PROVIDERS}
-              onChange={(event) => updateSms({ providerType: event.target.value })}
-            />
-            <Input
-              label="Account key"
-              name="accountSid"
-              value={sms.accountSid}
-              error={smsErrors.accountSid}
-              placeholder="The account ID from the text company"
-              autoComplete="off"
-              onChange={(event) => updateSms({ accountSid: event.target.value })}
-            />
-            <div>
-              <Input
-                label="Secret key"
-                name="authToken"
-                type={showSecret ? 'text' : 'password'}
-                value={sms.authToken}
-                error={smsErrors.authToken}
-                placeholder={sms.hasAuthToken ? 'Leave blank to keep the saved secret' : 'The secret key from the text company'}
-                autoComplete="new-password"
-                onChange={(event) => updateSms({ authToken: event.target.value })}
-              />
-              <button
-                type="button"
-                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--brand-accent)] hover:underline"
-                onClick={() => setShowSecret((value) => !value)}
-              >
-                {showSecret ? <EyeOff size={14} /> : <Eye size={14} />}
-                {showSecret ? 'Hide secret key' : 'Show secret key'}
-              </button>
-            </div>
-            {profileNeeded && (
-              <Input
-                label="Extra ID"
-                name="carrierProfileId"
-                value={sms.carrierProfileId}
-                error={smsErrors.carrierProfileId}
-                placeholder={sms.providerType === 'Sinch' ? 'Sinch service plan ID' : 'Bandwidth application ID'}
-                autoComplete="off"
-                onChange={(event) => updateSms({ carrierProfileId: event.target.value })}
-              />
+            {emailLive && (
+              <div className="grid gap-3 rounded-lg border border-[var(--border-default)] p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={syncedAt ? 'ready' : 'pending'}>
+                    {syncedAt ? `Auto-Sync Active • Last synced ${syncedAt}` : 'Waiting for first feed'}
+                  </Badge>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-[var(--text-primary)]">Email address</p>
+                  <p className="mt-1 break-all font-mono text-sm text-[var(--text-primary)]">{emailAi.inboundEmail}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" onClick={copyAddress}>
+                    {copied ? <Check size={16} /> : <Copy size={16} />}
+                    {copied ? 'Copied' : 'Copy'}
+                  </Button>
+                  <Link to="/dealership/crm" className="btn btn-secondary no-underline">
+                    Upload CSV
+                  </Link>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Put this address on CarGurus, Craigslist, Facebook, and the nightly CRM feed. The upload buttons stay as the backup until that feed arrives.
+                </p>
+              </div>
             )}
-            <Input
-              label="Phone number customers text"
-              name="phoneNumber"
-              value={sms.phoneNumber}
-              error={smsErrors.phoneNumber}
-              placeholder="+13051112222"
-              autoComplete="off"
-              onChange={(event) => updateSms({ phoneNumber: event.target.value })}
-            />
-            <div>
-              <Input
-                label="Manager’s mobile"
-                name="managerMobile"
-                value={sms.managerMobile}
-                error={smsErrors.managerMobile}
-                placeholder="+13059998888"
-                autoComplete="off"
-                onChange={(event) => updateSms({ managerMobile: event.target.value })}
-              />
-              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                Enter the BDC Manager or Sales Manager’s personal cell phone (do not enter a dealership landline).
-              </p>
-            </div>
-            <div>
-              <Input
-                label="Manager’s email"
-                name="managerEmail"
-                type="email"
-                value={sms.managerEmail}
-                error={smsErrors.managerEmail}
-                placeholder="manager@miamimotors.com"
-                autoComplete="off"
-                onChange={(event) => updateSms({ managerEmail: event.target.value })}
-              />
-              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                Deal sheets are emailed here when a buyer arrives or an appointment is booked.
-              </p>
-            </div>
-            <Select
-              label="Dealership timezone"
-              name="timezone"
-              value={sms.timezone}
-              error={smsErrors.timezone}
-              options={TIMEZONES}
-              onChange={(event) => updateSms({ timezone: event.target.value })}
-            />
-            <p className="text-xs text-[var(--text-secondary)]">
-              Texts that arrive at night are answered at 8 AM in this timezone. If a customer texts STOP, they are not texted again.
-            </p>
-            <div className="flex justify-end">
-              <Button onClick={saveSms} disabled={savingSms}>
-                {savingSms ? <LoadingSpinner size={16} /> : 'Save text account'}
-              </Button>
-            </div>
+
+            {showChoice && (
+              <div className="grid gap-3">
+                <p className="text-sm font-medium text-[var(--text-primary)]">Do you already have Twilio?</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    className={`rounded-lg border px-3 py-3 text-left text-sm ${
+                      textChoice === 'yes'
+                        ? 'border-[var(--brand-accent)] bg-[var(--brand-accent)]/10'
+                        : 'border-[var(--border-default)]'
+                    }`}
+                    onClick={() => setTextChoice('yes')}
+                  >
+                    <span className="font-medium text-[var(--text-primary)]">Yes</span>
+                    <span className="mt-1 block text-[var(--text-secondary)]">Use the text account this store already has.</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`rounded-lg border px-3 py-3 text-left text-sm ${
+                      textChoice === 'no'
+                        ? 'border-[var(--brand-accent)] bg-[var(--brand-accent)]/10'
+                        : 'border-[var(--border-default)]'
+                    }`}
+                    onClick={() => setTextChoice('no')}
+                  >
+                    <span className="font-medium text-[var(--text-primary)]">No</span>
+                    <span className="mt-1 block text-[var(--text-secondary)]">Start with email only. Texting can be added later.</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {showEmailForm && (
+              <div className="grid gap-4">
+                <Input
+                  label="Dealership name"
+                  name="dealershipName"
+                  value={emailForm.dealershipName}
+                  error={emailErrors.dealershipName}
+                  placeholder="Miami Motors"
+                  autoComplete="organization"
+                  onChange={(event) => updateEmail({ dealershipName: event.target.value })}
+                />
+                <div>
+                  <Input
+                    label="Manager’s mobile"
+                    name="emailManagerMobile"
+                    value={emailForm.managerMobile}
+                    error={emailErrors.managerMobile}
+                    placeholder="+13059998888"
+                    autoComplete="off"
+                    onChange={(event) => updateEmail({ managerMobile: event.target.value })}
+                  />
+                  <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                    Enter the BDC Manager or Sales Manager’s personal cell phone (do not enter a dealership landline).
+                  </p>
+                </div>
+                <div>
+                  <Input
+                    label="Manager’s email"
+                    name="emailManagerEmail"
+                    type="email"
+                    value={emailForm.managerEmail}
+                    error={emailErrors.managerEmail}
+                    placeholder="manager@miamimotors.com"
+                    autoComplete="off"
+                    onChange={(event) => updateEmail({ managerEmail: event.target.value })}
+                  />
+                  <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                    The new address is emailed here.
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <Button onClick={activateEmail} disabled={activating}>
+                    {activating ? <LoadingSpinner size={16} /> : 'Activate Email AI'}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {showSmsForm && (
+              <div className={emailLive && !textConnected ? 'rounded-lg border border-[var(--border-default)] p-4' : ''}>
+                <TextAccountForm
+                  sms={sms}
+                  smsErrors={smsErrors}
+                  showSecret={showSecret}
+                  onToggleSecret={() => setShowSecret((value) => !value)}
+                  savingSms={savingSms}
+                  onChange={updateSms}
+                  onSave={saveSms}
+                  title={emailLive && !textConnected ? 'Add Twilio later' : ''}
+                  hint={
+                    emailLive && !textConnected
+                      ? 'Paste the keys on this same store when texting should turn on. The leads and this email address stay.'
+                      : ''
+                  }
+                />
+              </div>
+            )}
           </div>
         )}
       </Card>

@@ -148,6 +148,16 @@ export default function DealershipLeadsPage() {
         render: (row) => row.phone || '—',
       },
       {
+        key: 'email',
+        label: 'Email',
+        render: (row) => row.email || '—',
+      },
+      {
+        key: 'vehicle',
+        label: 'Car',
+        render: (row) => row.vehicle || '—',
+      },
+      {
         key: 'pipelineType',
         label: 'Pipeline',
         render: (row) => <PipelineBadge pipelineType={row.pipelineType} />,
@@ -219,14 +229,14 @@ export default function DealershipLeadsPage() {
       <Breadcrumbs />
       <PageHeader
         title="Dealership Leads"
-        description="Monitor and manage leads for this dealership."
+        description="Leads from the email address, the lead sites, and the CSV upload."
       />
       <Card>
         <div className="mb-4">
           <SearchInput
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search leads..."
+            placeholder="Search name, phone, email, or car"
             className="sm:max-w-xs"
           />
         </div>

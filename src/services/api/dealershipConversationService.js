@@ -12,7 +12,11 @@ function mapConversation(raw) {
       textValue(lead.customerName) ||
       textValue(lead.name) ||
       'Lead',
-    lastMessage: textValue(raw.lastMessage || raw.preview || raw.message),
+    email: textValue(raw.customerEmail || raw.customer_email || raw.email || lead.customerEmail),
+    phone: textValue(raw.customerPhone || raw.customer_phone || raw.phone || lead.customerPhone),
+    vehicle: textValue(raw.vehicle || lead.vehicle),
+    source: textValue(raw.source || lead.source),
+    lastMessage: textValue(raw.lastMessage || raw.last_message || raw.preview || raw.message),
   }
 }
 

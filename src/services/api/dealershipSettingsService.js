@@ -129,6 +129,46 @@ export async function deleteDealershipSmsAccount() {
   return textValue(payload?.message) || 'Text account deleted.'
 }
 
+function mapEmailAi(raw) {
+  const source = smsRecord(raw)
+  const planType = textValue(source.planType || source.plan_type).toLowerCase()
+  return {
+    planType,
+    emailAiEnabled: boolValue(source.emailAiEnabled ?? source.email_ai_enabled, false),
+    inboundEmail: textValue(source.inboundEmail || source.inbound_email),
+    dealershipName: textValue(source.dealershipName || source.dealership_name || source.name),
+    managerMobile: textValue(source.managerMobile || source.manager_mobile),
+    managerEmail: textValue(source.managerEmail || source.manager_email),
+    signupAt: source.signupAt || source.signup_at || null,
+    lastSyncedAt: source.lastSyncedAt || source.last_synced_at || null,
+    smsEnabled: boolValue(source.smsEnabled ?? source.sms_enabled, planType === 'full'),
+    welcomeEmailSent: boolValue(source.welcomeEmailSent ?? source.welcome_email_sent, false),
+    message: textValue(source.message),
+  }
+}
+
+export async function getEmailAi() {
+  try {
+    const payload = await apiRequest('/api/dealership/email-ai')
+    return mapEmailAi(payload)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null
+    throw err
+  }
+}
+
+export async function onboardEmailOnly(form) {
+  const payload = await apiRequest('/api/dealership/onboard-email-only', {
+    method: 'POST',
+    body: {
+      name: textValue(form.dealershipName || form.name),
+      managerMobile: textValue(form.managerMobile).replace(/\s/g, ''),
+      managerEmail: textValue(form.managerEmail).toLowerCase(),
+    },
+  })
+  return mapEmailAi(payload)
+}
+
 const dealershipSettingsService = {
   getDealershipSettings,
   updateDealershipSettings,
@@ -137,6 +177,8 @@ const dealershipSettingsService = {
   connectDealershipSmsAccount,
   disconnectDealershipSmsAccount,
   deleteDealershipSmsAccount,
+  getEmailAi,
+  onboardEmailOnly,
 }
 
 export default dealershipSettingsService
