@@ -33,6 +33,7 @@ import EventsPage from '../pages/super-admin/EventsPage'
 import IntegrationHealthPage from '../pages/super-admin/IntegrationHealthPage'
 import PlatformNotificationsPage from '../pages/super-admin/PlatformNotificationsPage'
 import SystemControlsPage from '../pages/super-admin/SystemControlsPage'
+import AiControlPage from '../pages/super-admin/AiControlPage'
 import PipelineTransparencyPage from '../pages/super-admin/PipelineTransparencyPage'
 import PipelineTransparencyDetailPage from '../pages/super-admin/PipelineTransparencyDetailPage'
 import NegotiationControlPage from '../pages/super-admin/NegotiationControlPage'
@@ -112,6 +113,11 @@ import MerchandisingDashboard from '../pages/merchandising/MerchandisingDashboar
 import MerchandisingInventoryPage from '../pages/merchandising/MerchandisingInventoryPage'
 import MerchandisingPhotosPage from '../pages/merchandising/MerchandisingPhotosPage'
 import MerchandisingVehicleDetailPage from '../pages/merchandising/MerchandisingVehicleDetailPage'
+import QuarantineQueuePage from '../pages/inventory/QuarantineQueuePage'
+import PriceApprovalPage from '../pages/inventory/PriceApprovalPage'
+import InventoryBatchHistoryPage from '../pages/inventory/InventoryBatchHistoryPage'
+import VehicleLockViewPage from '../pages/inventory/VehicleLockViewPage'
+import AuditLogPage from '../pages/inventory/AuditLogPage'
 import { useAuth } from '../hooks/useAuth'
 import { ROLES, getDashboardPathForRole } from '../data/roles'
 
@@ -199,6 +205,11 @@ export default function AppRoutes() {
             element={<CustomerIdentityDetailPage />}
           />
           <Route path="super-admin/inventory" element={<InventoryPage />} />
+          <Route path="super-admin/inventory/quarantine" element={<QuarantineQueuePage />} />
+          <Route path="super-admin/inventory/price-approval" element={<PriceApprovalPage />} />
+          <Route path="super-admin/inventory/batch-history" element={<InventoryBatchHistoryPage />} />
+          <Route path="super-admin/inventory/vehicle-locks" element={<VehicleLockViewPage />} />
+          <Route path="super-admin/inventory/audit-log" element={<AuditLogPage />} />
           <Route
             path="super-admin/inventory/:id"
             element={<InventoryDetailPage />}
@@ -273,6 +284,7 @@ export default function AppRoutes() {
             path="super-admin/system-controls"
             element={<SystemControlsPage />}
           />
+          <Route path="super-admin/ai-control" element={<AiControlPage />} />
           <Route
             path="super-admin/settings"
             element={<PlatformSettingsPage />}
@@ -295,6 +307,12 @@ export default function AppRoutes() {
           <Route path="dealership/social" element={<DealershipSocialPage />} />
           <Route path="dealership/crm" element={<DealershipCrmPage />} />
           <Route path="dealership/inventory" element={<DealershipInventoryPage />} />
+          <Route path="dealership/inventory/quarantine" element={<QuarantineQueuePage />} />
+          <Route path="dealership/inventory/price-approval" element={<PriceApprovalPage />} />
+          <Route path="dealership/inventory/batch-history" element={<InventoryBatchHistoryPage />} />
+          <Route path="dealership/inventory/vehicle-locks" element={<VehicleLockViewPage />} />
+          <Route path="dealership/inventory/audit-log" element={<AuditLogPage />} />
+          <Route path="dealership/ai-control" element={<AiControlPage />} />
           <Route path="dealership/content" element={<DealershipContentPage />} />
           <Route path="dealership/reports" element={<DealershipReportsPage />} />
           <Route
@@ -360,6 +378,11 @@ export default function AppRoutes() {
             path="salesperson/scripts/:id"
             element={<SalespersonScriptDetailPage />}
           />
+          <Route path="salesperson/inventory/quarantine" element={<QuarantineQueuePage />} />
+          <Route path="salesperson/inventory/price-approval" element={<PriceApprovalPage />} />
+          <Route path="salesperson/inventory/batch-history" element={<InventoryBatchHistoryPage />} />
+          <Route path="salesperson/inventory/vehicle-locks" element={<VehicleLockViewPage />} />
+          <Route path="salesperson/inventory/audit-log" element={<AuditLogPage />} />
         </Route>
 
         <Route
@@ -447,6 +470,11 @@ export default function AppRoutes() {
         <Route element={<RoleOutlet allowedRoles={[ROLES.SERVICE_MERCHANDISING]} />}>
           <Route path="merchandising/dashboard" element={<MerchandisingDashboard />} />
           <Route path="merchandising/inventory" element={<MerchandisingInventoryPage />} />
+          <Route path="merchandising/inventory/quarantine" element={<QuarantineQueuePage />} />
+          <Route path="merchandising/inventory/price-approval" element={<PriceApprovalPage />} />
+          <Route path="merchandising/inventory/batch-history" element={<InventoryBatchHistoryPage />} />
+          <Route path="merchandising/inventory/vehicle-locks" element={<VehicleLockViewPage />} />
+          <Route path="merchandising/inventory/audit-log" element={<AuditLogPage />} />
           <Route path="merchandising/inventory/:id" element={<MerchandisingVehicleDetailPage />} />
           <Route path="merchandising/photos" element={<MerchandisingPhotosPage />} />
         </Route>
