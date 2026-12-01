@@ -136,6 +136,8 @@ function mapEmailAi(raw) {
     planType,
     emailAiEnabled: boolValue(source.emailAiEnabled ?? source.email_ai_enabled, false),
     inboundEmail: textValue(source.inboundEmail || source.inbound_email),
+    serviceInboundEmail: textValue(source.serviceInboundEmail || source.service_inbound_email),
+    crmAdfEmail: textValue(source.crmAdfEmail || source.crm_adf_email),
     dealershipName: textValue(source.dealershipName || source.dealership_name || source.name),
     managerMobile: textValue(source.managerMobile || source.manager_mobile),
     managerEmail: textValue(source.managerEmail || source.manager_email),
@@ -158,13 +160,18 @@ export async function getEmailAi() {
 }
 
 export async function onboardEmailOnly(form) {
+  const body = {
+    name: textValue(form.dealershipName || form.name),
+    managerMobile: textValue(form.managerMobile).replace(/\s/g, ''),
+    managerEmail: textValue(form.managerEmail).toLowerCase(),
+  }
+  const crmAdfEmail = textValue(form.crmAdfEmail).toLowerCase()
+  if (crmAdfEmail) body.crmAdfEmail = crmAdfEmail
+  else if (form.crmAdfEmail !== undefined) body.crmAdfEmail = ''
+
   const payload = await apiRequest('/api/dealership/onboard-email-only', {
     method: 'POST',
-    body: {
-      name: textValue(form.dealershipName || form.name),
-      managerMobile: textValue(form.managerMobile).replace(/\s/g, ''),
-      managerEmail: textValue(form.managerEmail).toLowerCase(),
-    },
+    body,
   })
   return mapEmailAi(payload)
 }

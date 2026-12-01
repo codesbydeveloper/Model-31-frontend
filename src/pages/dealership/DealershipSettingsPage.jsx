@@ -65,6 +65,7 @@ const EMPTY_EMAIL = {
   dealershipName: '',
   managerMobile: '',
   managerEmail: '',
+  crmAdfEmail: '',
 }
 
 function needsProfileId(providerType) {
@@ -121,6 +122,11 @@ function validateEmailOnly(form) {
     errors.managerEmail = 'Enter the manager’s email.'
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(managerEmail)) {
     errors.managerEmail = 'Enter a valid email, like manager@miamimotors.com.'
+  }
+
+  const crmAdfEmail = String(form.crmAdfEmail || '').trim()
+  if (crmAdfEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(crmAdfEmail)) {
+    errors.crmAdfEmail = 'Enter a valid CRM email, or leave this blank.'
   }
   return errors
 }
@@ -281,6 +287,7 @@ export default function DealershipSettingsPage() {
   const [emailForm, setEmailForm] = useState(EMPTY_EMAIL)
   const [emailErrors, setEmailErrors] = useState({})
   const [activating, setActivating] = useState(false)
+  const [savingCrm, setSavingCrm] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const load = useCallback(async () => {
@@ -320,6 +327,7 @@ export default function DealershipSettingsPage() {
         dealershipName: loadedEmail.dealershipName || user?.dealership || '',
         managerMobile: loadedEmail.managerMobile || loadedSms?.managerMobile || '',
         managerEmail: loadedEmail.managerEmail || loadedSms?.managerEmail || '',
+        crmAdfEmail: loadedEmail.crmAdfEmail || '',
       })
     } else {
       if (emailResult.status === 'rejected') {
@@ -329,6 +337,7 @@ export default function DealershipSettingsPage() {
         dealershipName: user?.dealership || '',
         managerMobile: loadedSms?.managerMobile || '',
         managerEmail: loadedSms?.managerEmail || '',
+        crmAdfEmail: '',
       })
     }
 
@@ -422,12 +431,51 @@ export default function DealershipSettingsPage() {
     try {
       const saved = await dealershipSettingsService.onboardEmailOnly(emailForm)
       setEmailAi(saved)
+      setEmailForm((prev) => ({
+        ...prev,
+        dealershipName: saved.dealershipName || prev.dealershipName,
+        managerMobile: saved.managerMobile || prev.managerMobile,
+        managerEmail: saved.managerEmail || prev.managerEmail,
+        crmAdfEmail: saved.crmAdfEmail || '',
+      }))
       setCopied(false)
       showToast(saved.message || 'Email AI is on. Copy the address below.')
     } catch (err) {
       showToast(err.message || 'Unable to activate Email AI.', 'error')
     } finally {
       setActivating(false)
+    }
+  }
+
+  const saveCrmAdfEmail = async () => {
+    const crmAdfEmail = String(emailForm.crmAdfEmail || '').trim()
+    if (crmAdfEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(crmAdfEmail)) {
+      setEmailErrors((prev) => ({
+        ...prev,
+        crmAdfEmail: 'Enter a valid CRM email, or leave this blank.',
+      }))
+      return
+    }
+
+    setSavingCrm(true)
+    try {
+      const saved = await dealershipSettingsService.onboardEmailOnly({
+        dealershipName: emailForm.dealershipName || emailAi?.dealershipName || user?.dealership || '',
+        managerMobile: emailForm.managerMobile || emailAi?.managerMobile || '',
+        managerEmail: emailForm.managerEmail || emailAi?.managerEmail || '',
+        crmAdfEmail,
+      })
+      setEmailAi(saved)
+      setEmailForm((prev) => ({ ...prev, crmAdfEmail: saved.crmAdfEmail || '' }))
+      showToast(
+        saved.crmAdfEmail
+          ? 'CRM email saved. Notes go there when an appointment is booked or a buyer arrives.'
+          : 'CRM email cleared. No ADF notes will be emailed.',
+      )
+    } catch (err) {
+      showToast(err.message || 'Unable to save the CRM email.', 'error')
+    } finally {
+      setSavingCrm(false)
     }
   }
 
@@ -528,6 +576,26 @@ export default function DealershipSettingsPage() {
                 <p className="text-xs text-[var(--text-secondary)]">
                   Put this address on CarGurus, Craigslist, Facebook, and the nightly CRM feed. The upload buttons stay as the backup until that feed arrives.
                 </p>
+                <div>
+                  <Input
+                    label="CRM email (optional)"
+                    name="liveCrmAdfEmail"
+                    type="email"
+                    value={emailForm.crmAdfEmail}
+                    error={emailErrors.crmAdfEmail}
+                    placeholder="leads@yourcrm.com"
+                    autoComplete="off"
+                    onChange={(event) => updateEmail({ crmAdfEmail: event.target.value })}
+                  />
+                  <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                    Only used when an appointment is booked or a buyer arrives. Leave blank to skip CRM notes.
+                  </p>
+                  <div className="mt-3 flex justify-end">
+                    <Button variant="secondary" onClick={saveCrmAdfEmail} disabled={savingCrm}>
+                      {savingCrm ? <LoadingSpinner size={16} /> : 'Save CRM email'}
+                    </Button>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -601,6 +669,21 @@ export default function DealershipSettingsPage() {
                   />
                   <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
                     The new address is emailed here.
+                  </p>
+                </div>
+                <div>
+                  <Input
+                    label="CRM email (optional)"
+                    name="emailCrmAdfEmail"
+                    type="email"
+                    value={emailForm.crmAdfEmail}
+                    error={emailErrors.crmAdfEmail}
+                    placeholder="leads@yourcrm.com"
+                    autoComplete="off"
+                    onChange={(event) => updateEmail({ crmAdfEmail: event.target.value })}
+                  />
+                  <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                    Optional. When an appointment is booked or a buyer arrives, Model 31 emails that CRM an ADF note for the same customer.
                   </p>
                 </div>
                 <div className="flex justify-end">
