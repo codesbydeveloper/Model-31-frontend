@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Eye, EyeOff, Pencil, Trash2 } from 'lucide-react'
 import PageHeader from '../../components/layout/PageHeader'
 import Breadcrumbs from '../../components/layout/Breadcrumbs'
@@ -262,6 +263,21 @@ export default function DealershipSocialPage() {
         title="Social Accounts"
         description="Connected dealership social platforms."
       />
+
+      <Card className="mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">Social Billboard Kit</h2>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              No Meta approval needed. Every car gets a caption, a text link, and a QR code the
+              dealer can post today.
+            </p>
+          </div>
+          <Link to="/dealership/billboard" className="btn btn-primary no-underline">
+            Open Billboard Kit
+          </Link>
+        </div>
+      </Card>
 
       {loading ? (
         <div className="flex justify-center py-16">

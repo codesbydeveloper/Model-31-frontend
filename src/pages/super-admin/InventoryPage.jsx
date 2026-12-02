@@ -265,6 +265,13 @@ export default function InventoryPage() {
                 cellClassName: 'text-center',
                 render: (row) => row.vin || '—',
               },
+              {
+                key: 'stockNumber',
+                label: 'Stock No',
+                className: 'text-center',
+                cellClassName: 'text-center',
+                render: (row) => row.stockNumber || '—',
+              },
               { key: 'year', label: 'Year', render: (row) => row.year || '—' },
               { key: 'make', label: 'Make', render: (row) => row.make || '—' },
               { key: 'model', label: 'Model', render: (row) => row.model || '—' },
@@ -272,6 +279,26 @@ export default function InventoryPage() {
                 key: 'price',
                 label: 'Price',
                 render: (row) => `$${formatNumber(row.price)}`,
+              },
+              {
+                key: 'status',
+                label: 'Status',
+                className: 'text-center',
+                cellClassName: 'text-center',
+                render: (row) => {
+                  const value = String(row.status || '').toUpperCase()
+                  const label =
+                    value === 'AVAILABLE' || value === 'LIVE'
+                      ? 'Live'
+                      : value === 'SOLD'
+                        ? 'Sold'
+                        : value
+                          ? value.charAt(0) + value.slice(1).toLowerCase()
+                          : '—'
+                  return (
+                    <StatusBadge status={label} />
+                  )
+                },
               },
               {
                 key: 'actions',

@@ -50,6 +50,7 @@ import {
   ShieldCheck,
   Receipt,
   FileStack,
+  Megaphone,
   ClipboardCheck,
   Wrench,
   Camera,
@@ -373,6 +374,15 @@ export const ROLE_NAVIGATION = {
       title: 'Social Accounts',
       subtitle: 'Social Account Management',
       description: 'Connect and manage dealership social accounts.',
+    },
+    {
+      label: 'Social Billboard',
+      path: '/dealership/billboard',
+      icon: Megaphone,
+      title: 'Social Billboard',
+      subtitle: 'Zero-approval social posts that start a text',
+      description:
+        'Copy a caption, a text link, and a QR code for any car. No Meta approval needed.',
     },
     {
       label: 'BDC Lead Manager',

@@ -13,6 +13,7 @@ import InventoryVehicleFields, {
 } from '../../components/inventory/InventoryVehicleFields'
 import ConfirmModal from '../../components/common/ConfirmModal'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
+import Badge from '../../components/common/Badge'
 import { useToast } from '../../hooks/useToast'
 import {
   formatMoney,
@@ -151,6 +152,13 @@ export default function MerchandisingInventoryPage() {
                 cellClassName: 'text-center',
                 render: (row) => row.vin || '—',
               },
+              {
+                key: 'stockNumber',
+                label: 'Stock No',
+                className: 'text-center',
+                cellClassName: 'text-center',
+                render: (row) => row.stockNumber || '—',
+              },
               { key: 'year', label: 'Year', render: (row) => row.year || '—' },
               { key: 'make', label: 'Make', render: (row) => row.make || '—' },
               { key: 'model', label: 'Model', render: (row) => row.model || '—' },
@@ -158,6 +166,25 @@ export default function MerchandisingInventoryPage() {
                 key: 'price',
                 label: 'Price',
                 render: (row) => formatMoney(row.price),
+              },
+              {
+                key: 'status',
+                label: 'Status',
+                className: 'text-center',
+                cellClassName: 'text-center',
+                render: (row) => (
+                  <Badge
+                    variant={
+                      String(row.status).toLowerCase() === 'live'
+                        ? 'ready'
+                        : String(row.status).toLowerCase() === 'sold'
+                          ? 'error'
+                          : 'pending'
+                    }
+                  >
+                    {row.status || '—'}
+                  </Badge>
+                ),
               },
               {
                 key: 'action',

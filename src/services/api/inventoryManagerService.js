@@ -19,6 +19,20 @@ export function formatMoney(value) {
   })
 }
 
+function statusLabelOf(raw) {
+  const label = textValue(raw.statusLabel)
+  if (label) return label
+  const value = textValue(raw.status || raw.merchStatus)
+  const map = {
+    LIVE: 'Live',
+    SOLD: 'Sold',
+    PROCESSED: 'Processed',
+    NEEDS_PHOTOS: 'Needs Photos',
+    'NEEDS PHOTOS': 'Needs Photos',
+  }
+  return map[value.toUpperCase()] || value || 'Needs Photos'
+}
+
 function mapVehicle(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null
   const id = raw.id || raw._id || raw.stockNumber || `inv_m_${index}`
@@ -41,6 +55,7 @@ function mapVehicle(raw, index = 0) {
     daysInStock: numberValue(raw.daysInStock, raw.days),
     photoCount: numberValue(raw.photoCount, raw.photos),
     merchStatus: textValue(raw.merchStatus || raw.status, 'Needs Photos'),
+    status: statusLabelOf(raw),
     dealership: textValue(raw.dealership || raw.dealershipName),
     images: mapVehicleImages(raw),
   }

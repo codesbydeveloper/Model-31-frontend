@@ -50,6 +50,7 @@ import DealershipDashboard from '../pages/dealership/DealershipDashboard'
 import DealershipCrmPage from '../pages/dealership/DealershipCrmPage'
 import DealershipInventoryPage from '../pages/dealership/DealershipInventoryPage'
 import DealershipSocialPage from '../pages/dealership/DealershipSocialPage'
+import DealershipBillboardPage from '../pages/dealership/DealershipBillboardPage'
 import DealershipLeadsPage from '../pages/dealership/DealershipLeadsPage'
 import DealershipConversationsPage from '../pages/dealership/DealershipConversationsPage'
 import DealershipSalespeoplePage from '../pages/dealership/DealershipSalespeoplePage'
@@ -305,6 +306,7 @@ export default function AppRoutes() {
             element={<DealershipSalespeoplePage />}
           />
           <Route path="dealership/social" element={<DealershipSocialPage />} />
+          <Route path="dealership/billboard" element={<DealershipBillboardPage />} />
           <Route path="dealership/crm" element={<DealershipCrmPage />} />
           <Route path="dealership/inventory" element={<DealershipInventoryPage />} />
           <Route path="dealership/inventory/quarantine" element={<QuarantineQueuePage />} />

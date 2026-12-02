@@ -1,19 +1,24 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import LoadingSpinner from './LoadingSpinner'
 import { getLoadingCount, subscribeLoading } from '../../context/loadingStore'
 
 const SHOW_DELAY_MS = 150
+const HIDE_DELAY_MS = 250
 
+/**
+ * Universal app loader: a slim progress bar fixed to the top of the screen
+ * whenever any API request is in flight. It never blocks the page, so it
+ * can't look "stuck" — page content shows its own PageLoader underneath.
+ */
 export default function GlobalLoader() {
   const pending = useSyncExternalStore(subscribeLoading, getLoadingCount, () => 0) > 0
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
-    if (!pending) {
-      setVisible(false)
-      return undefined
+    if (pending) {
+      const timer = window.setTimeout(() => setVisible(true), SHOW_DELAY_MS)
+      return () => window.clearTimeout(timer)
     }
-    const timer = window.setTimeout(() => setVisible(true), SHOW_DELAY_MS)
+    const timer = window.setTimeout(() => setVisible(false), HIDE_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [pending])
 
@@ -21,16 +26,12 @@ export default function GlobalLoader() {
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(15,28,42,0.4)]"
-      role="alert"
-      aria-busy="true"
-      aria-live="polite"
+      className="app-global-loader"
+      role="progressbar"
       aria-label="Loading"
+      aria-busy="true"
     >
-      <div className="flex min-w-40 flex-col items-center gap-3 rounded-[var(--radius-lg)] bg-[var(--bg-surface)] px-8 py-6 shadow-[var(--shadow-lg)]">
-        <LoadingSpinner size={32} />
-        <p className="text-sm font-medium text-[var(--text-primary)]">Please wait...</p>
-      </div>
+      <span className="app-global-loader__bar" />
     </div>
   )
 }

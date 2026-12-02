@@ -404,7 +404,7 @@ export default function DealershipCrmPage() {
           count={cars}
           countLabel={cars === 1 ? 'car in stock' : 'cars in stock'}
           required={['vin', 'year', 'make', 'model', 'price']}
-          optional={['trim', 'mileage', 'color', 'stock_number']}
+          optional={['trim', 'mileage', 'color', 'stock_number', 'image_url']}
           buttonLabel="Upload Inventory"
           busy={uploading === 'inventory'}
           sampleBusy={uploading === 'inventory-sample'}
