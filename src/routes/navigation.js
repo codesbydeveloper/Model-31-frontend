@@ -365,7 +365,7 @@ export const ROLE_NAVIGATION = {
       icon: UserCheck,
       title: 'Salespeople',
       subtitle: 'Sales Team',
-      description: 'Manage salespeople and dispatch settings.',
+      description: 'Billboard codes, links, QR, lead counts, and active status.',
     },
     {
       label: 'Social Accounts',
@@ -577,6 +577,15 @@ export const ROLE_NAVIGATION = {
       title: 'Sales Scripts',
       subtitle: 'Approve and copy sales scripts',
       description: 'Approve Model 31 sales scripts, then copy them into CapCut or Instagram yourself.',
+      mobilePriority: true,
+    },
+    {
+      label: 'My Billboard',
+      path: '/salesperson/billboard',
+      icon: Megaphone,
+      title: 'My Social Billboard',
+      subtitle: 'Your personal link, QR, and car posts',
+      description: 'Copy your Billboard link and post cars with your REP code.',
       mobilePriority: true,
     },
     {

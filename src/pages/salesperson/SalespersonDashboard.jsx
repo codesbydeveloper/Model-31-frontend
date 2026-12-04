@@ -24,6 +24,7 @@ import {
   updateSalespersonPresence,
 } from '../../services/api/salespersonPortalService'
 import { getSalespersonScripts } from '../../services/api/salespersonScriptService'
+import MySocialBillboardCard from '../../components/salesperson/MySocialBillboardCard'
 
 function formatTime(time) {
   if (!time) return ''
@@ -150,6 +151,10 @@ export default function SalespersonDashboard() {
           </Button>
         </div>
       </Card>
+
+      <div className="mb-5">
+        <MySocialBillboardCard />
+      </div>
 
       <Card className="mb-5">
         <div className="mb-3 flex items-center justify-between">

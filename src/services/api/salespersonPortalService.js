@@ -239,6 +239,33 @@ export async function markMyLeadNotSold(id) {
   return mapSalespersonLead(extractItem(payload, ['lead'])) || true
 }
 
+export async function getMyBillboardLink() {
+  let payload
+  try {
+    payload = await apiRequest('/api/salesperson/my-billboard-link')
+  } catch {
+    payload = await apiRequest('/api/salesperson/billboard-link')
+  }
+  const raw = extractItem(payload, ['link', 'billboardLink']) || payload?.data || payload
+  if (!raw || typeof raw !== 'object') return null
+  return {
+    title: textValue(raw.title) || 'My Social Billboard',
+    salespersonId: raw.salespersonId || raw.salesperson_id || '',
+    name: textValue(raw.name),
+    dealershipId: raw.dealershipId || raw.dealership_id || '',
+    dealershipName: textValue(raw.dealership_name || raw.dealershipName),
+    phone: textValue(raw.phone || raw.display_phone),
+    displayPhone: textValue(raw.display_phone || raw.displayPhone || raw.phone),
+    code: textValue(raw.code || raw.repCode || raw.rep_code),
+    repCode: textValue(raw.repCode || raw.code || raw.rep_code),
+    isActive: raw.isActive !== false && raw.is_active !== false && raw.is_active !== 0,
+    smsBody: textValue(raw.sms_body || raw.smsBody),
+    smsLink: textValue(raw.sms_link || raw.sms_deep_link || raw.smsLink || raw.copy_text),
+    qrCodeUrl: textValue(raw.qr_code_url || raw.qrCodeUrl || raw.qr),
+    leadCount: Number(raw.leadCount ?? raw.lead_count ?? 0) || 0,
+  }
+}
+
 const salespersonPortalService = {
   getSalespersonDashboard,
   updateSalespersonPresence,
@@ -251,6 +278,7 @@ const salespersonPortalService = {
   addMyLeadNote,
   markMyLeadSold,
   markMyLeadNotSold,
+  getMyBillboardLink,
 }
 
 export default salespersonPortalService

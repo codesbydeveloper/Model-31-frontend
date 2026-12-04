@@ -62,12 +62,29 @@ export async function assignDealershipLead(id, salespersonId) {
   return mapLead(extractItem(payload, ['lead'])) || true
 }
 
+/** Manager reassign (Rule H) — updates salesperson + Billboard lock / source_code. */
+export async function reassignDealershipLead(id, salespersonId) {
+  const payload = await apiRequest(`/api/dealership/leads/${id}/reassign`, {
+    method: 'PATCH',
+    body: { salespersonId: salespersonId || null },
+  })
+  const lead = mapLead(extractItem(payload, ['lead']))
+  return {
+    message:
+      payload?.message ||
+      payload?.data?.message ||
+      (salespersonId ? 'Lead reassigned.' : 'Lead moved to dealership pool.'),
+    lead,
+  }
+}
+
 const dealershipLeadService = {
   getDealershipLeads,
   getDealershipLeadStatuses,
   getDealershipLead,
   updateDealershipLeadStatus,
   assignDealershipLead,
+  reassignDealershipLead,
 }
 
 export default dealershipLeadService

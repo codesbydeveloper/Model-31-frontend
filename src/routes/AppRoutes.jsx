@@ -79,6 +79,7 @@ import SoldDealsPage from '../pages/salesperson/SoldDealsPage'
 import SalespersonScriptsPage from '../pages/salesperson/SalespersonScriptsPage'
 import SalespersonScriptDetailPage from '../pages/salesperson/SalespersonScriptDetailPage'
 import ScriptApprovePage from '../pages/salesperson/ScriptApprovePage'
+import SalespersonBillboardPage from '../pages/salesperson/SalespersonBillboardPage'
 import MarketingDashboard from '../pages/marketing/MarketingDashboard'
 import MarketingContentPage from '../pages/marketing/MarketingContentPage'
 import CreateContentPage from '../pages/marketing/CreateContentPage'
@@ -380,6 +381,7 @@ export default function AppRoutes() {
             path="salesperson/scripts/:id"
             element={<SalespersonScriptDetailPage />}
           />
+          <Route path="salesperson/billboard" element={<SalespersonBillboardPage />} />
           <Route path="salesperson/inventory/quarantine" element={<QuarantineQueuePage />} />
           <Route path="salesperson/inventory/price-approval" element={<PriceApprovalPage />} />
           <Route path="salesperson/inventory/batch-history" element={<InventoryBatchHistoryPage />} />

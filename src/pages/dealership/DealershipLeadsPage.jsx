@@ -14,6 +14,7 @@ import PipelineBadge from '../../components/common/PipelineBadge'
 import ConsentBadge, {
   formatConsentTimestamp,
 } from '../../components/leads/ConsentBadge'
+import BillboardSourceBadge from '../../components/leads/BillboardSourceBadge'
 import { formatNumber } from '../../utils/table'
 import { useToast } from '../../hooks/useToast'
 import dealershipLeadService from '../../services/api/dealershipLeadService'
@@ -40,9 +41,22 @@ export default function DealershipLeadsPage() {
   const [statusValue, setStatusValue] = useState('NEW')
   const [people, setPeople] = useState([])
   const [selectedPerson, setSelectedPerson] = useState(null)
+  const [reassigningId, setReassigningId] = useState('')
   const [saving, setSaving] = useState(false)
   const [sellingId, setSellingId] = useState('')
   const [guardMessage, setGuardMessage] = useState('')
+
+  const loadPeople = useCallback(async () => {
+    try {
+      const result = await dealershipSalespersonService.getDealershipSalespeople({
+        page: 1,
+        limit: 50,
+      })
+      setPeople(result.items)
+    } catch {
+      setPeople([])
+    }
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -94,19 +108,61 @@ export default function DealershipLeadsPage() {
     return () => window.clearTimeout(timer)
   }, [loadStatuses])
 
-  const openAssign = async (lead) => {
-    setAssignLead(lead)
-    setSelectedPerson(null)
-    try {
-      const result = await dealershipSalespersonService.getDealershipSalespeople({
-        page: 1,
-        limit: 50,
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadPeople(), 0)
+    return () => window.clearTimeout(timer)
+  }, [loadPeople])
+
+  const reassignOptions = (lead) => {
+    const activePeople = people.filter((person) => person.isActive !== false)
+    const options = [
+      { value: '', label: 'Dealership pool (DEALER)' },
+      ...activePeople.map((person) => ({
+        value: person.id,
+        label: person.repCode ? `${person.name} (${person.repCode})` : person.name,
+      })),
+    ]
+    if (
+      lead?.salespersonId &&
+      !options.some((option) => option.value === lead.salespersonId)
+    ) {
+      options.push({
+        value: lead.salespersonId,
+        label: `${lead.salesperson || 'Salesperson'}${
+          lead.sourceCode ? ` (${lead.sourceCode})` : ''
+        }`,
       })
-      setPeople(result.items)
-    } catch (err) {
-      setPeople([])
-      showToast(err.message || 'Unable to load salespeople.', 'error')
     }
+    return options
+  }
+
+  const quickReassign = async (lead, salespersonId) => {
+    const nextId = salespersonId || null
+    const currentId = lead.salespersonId || null
+    if (String(nextId || '') === String(currentId || '')) return
+    setReassigningId(lead.id)
+    try {
+      const result = await dealershipLeadService.reassignDealershipLead(lead.id, nextId)
+      showToast(
+        result.message ||
+          (nextId ? 'Lead reassigned.' : 'Lead moved to dealership pool.'),
+      )
+      await load()
+    } catch (err) {
+      showToast(err.message || 'Unable to reassign this lead.', 'error')
+    } finally {
+      setReassigningId('')
+    }
+  }
+
+  const openReassign = async (lead) => {
+    setAssignLead(lead)
+    setSelectedPerson(
+      lead.salespersonId
+        ? { id: lead.salespersonId, name: lead.salesperson, repCode: lead.sourceCode }
+        : null,
+    )
+    if (!people.length) await loadPeople()
   }
 
   const openDetail = async (lead) => {
@@ -145,16 +201,22 @@ export default function DealershipLeadsPage() {
     }
   }
 
-  const saveAssign = async (salespersonId) => {
+  const saveReassign = async (salespersonId) => {
     if (!assignLead) return
     setSaving(true)
     try {
-      await dealershipLeadService.assignDealershipLead(assignLead.id, salespersonId)
-      showToast(salespersonId ? 'Salesperson assigned.' : 'Salesperson unassigned.')
+      const result = await dealershipLeadService.reassignDealershipLead(
+        assignLead.id,
+        salespersonId,
+      )
+      showToast(
+        result.message ||
+          (salespersonId ? 'Lead reassigned.' : 'Lead moved to dealership pool.'),
+      )
       setAssignLead(null)
       await load()
     } catch (err) {
-      showToast(err.message || 'Unable to assign salesperson.', 'error')
+      showToast(err.message || 'Unable to reassign this lead.', 'error')
     } finally {
       setSaving(false)
     }
@@ -195,7 +257,11 @@ export default function DealershipLeadsPage() {
         label: 'Pipeline',
         render: (row) => <PipelineBadge pipelineType={row.pipelineType} />,
       },
-      { key: 'source', label: 'Source' },
+      {
+        key: 'source',
+        label: 'Source',
+        render: (row) => <BillboardSourceBadge lead={row} />,
+      },
       {
         key: 'tradeIn',
         label: 'Trade-in',
@@ -215,6 +281,19 @@ export default function DealershipLeadsPage() {
         key: 'salesperson',
         label: 'Salesperson',
         render: (row) => row.salesperson || 'Unassigned',
+      },
+      {
+        key: 'reassign',
+        label: 'Reassign',
+        render: (row) => (
+          <Select
+            value={row.salespersonId || ''}
+            disabled={reassigningId === row.id}
+            onChange={(e) => void quickReassign(row, e.target.value || null)}
+            options={reassignOptions(row)}
+            className="min-w-[12rem]"
+          />
+        ),
       },
       {
         key: 'actions',
@@ -242,8 +321,8 @@ export default function DealershipLeadsPage() {
             >
               Status
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => openAssign(row)}>
-              Assign
+            <Button size="sm" variant="ghost" onClick={() => openReassign(row)}>
+              Reassign
             </Button>
             {String(row.status || '').toUpperCase() === 'CLOSED' ? (
               <Button size="sm" variant="secondary" className="ml-1 min-w-[6.75rem]" disabled>
@@ -323,6 +402,9 @@ export default function DealershipLeadsPage() {
                   .filter(Boolean)
                   .join(' · ') || '—'}
               </p>
+              <div className="mt-2">
+                <BillboardSourceBadge lead={detailLead} />
+              </div>
             </div>
             <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-app)] px-3 py-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -405,28 +487,31 @@ export default function DealershipLeadsPage() {
       <Modal
         open={Boolean(assignLead)}
         onClose={() => !saving && setAssignLead(null)}
-        title="Assign Salesperson"
+        title="Reassign Lead"
       >
-        <div className="max-h-72 space-y-2 overflow-y-auto">
-          {people.map((person) => (
-            <button
-              key={person.id}
-              type="button"
-              onClick={() => setSelectedPerson(person)}
-              className={`flex w-full items-start justify-between gap-3 rounded-[var(--radius-md)] border px-3 py-3 text-left ${
-                selectedPerson?.id === person.id
-                  ? 'border-[var(--brand-accent)] bg-[var(--brand-accent-soft)]'
-                  : 'border-[var(--border-default)] hover:bg-[var(--bg-muted)]'
-              }`}
-            >
-              <div>
-                <p className="text-sm font-semibold">{person.name}</p>
-                <p className="text-xs text-[var(--text-secondary)]">{person.email}</p>
-              </div>
-              <StatusBadge status={person.status} />
-            </button>
-          ))}
-        </div>
+        {assignLead ? (
+          <div className="mb-4">
+            <BillboardSourceBadge lead={assignLead} />
+            <p className="mt-2 text-sm text-[var(--text-secondary)]">
+              Reassigning changes the Billboard lock. Future texts from this buyer follow the new
+              salesperson.
+            </p>
+          </div>
+        ) : null}
+        <Select
+          label="Assign to"
+          value={selectedPerson?.id || ''}
+          onChange={(e) => {
+            const nextId = e.target.value
+            if (!nextId) {
+              setSelectedPerson(null)
+              return
+            }
+            const match = people.find((person) => person.id === nextId)
+            setSelectedPerson(match || { id: nextId })
+          }}
+          options={reassignOptions(assignLead)}
+        />
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="secondary" disabled={saving} onClick={() => setAssignLead(null)}>
             Cancel
@@ -434,15 +519,15 @@ export default function DealershipLeadsPage() {
           <Button
             variant="secondary"
             disabled={saving}
-            onClick={() => saveAssign(null)}
+            onClick={() => saveReassign(null)}
           >
-            Unassign
+            Move to pool
           </Button>
           <Button
             disabled={!selectedPerson || saving}
-            onClick={() => saveAssign(selectedPerson.id)}
+            onClick={() => saveReassign(selectedPerson.id)}
           >
-            {saving ? <LoadingSpinner size={16} /> : 'Assign'}
+            {saving ? <LoadingSpinner size={16} /> : 'Reassign'}
           </Button>
         </div>
       </Modal>

@@ -90,27 +90,47 @@ function makeModelOf(car, title) {
   return { make: words[0] || '', model: words[1] || '' }
 }
 
-function captionsFor({ dealerName, displayPhone, stock, title, priceText, milesText, make, model }) {
+function smsBodyFor({ repCode = '', stock = '' }) {
+  const code = String(repCode || '').trim().toUpperCase()
+  const stockNo = String(stock || '').trim().toUpperCase()
+  if (stockNo && code) return `INFO ${stockNo} Code: ${code}`
+  if (stockNo) return `INFO ${stockNo}`
+  if (code) return `Code: ${code}`
+  return 'VIP'
+}
+
+function captionsFor({
+  dealerName,
+  displayPhone,
+  stock,
+  title,
+  priceText,
+  milesText,
+  make,
+  model,
+  repCode = '',
+}) {
   const tags = hashtagsFor(make, model)
-  const xText = `${title} — ${priceText} • ${milesText}. Text INFO ${stock} to ${displayPhone}.`
+  const textHint = smsBodyFor({ repCode, stock })
+  const xText = `${title} — ${priceText} • ${milesText}. Text ${textHint} to ${displayPhone}.`
   return {
     facebookInstagram:
       `${title}\n` +
       `${priceText} • ${milesText}\n` +
-      `Now at ${dealerName}. Text INFO ${stock} to ${displayPhone} for photos & availability.\n\n` +
+      `Now at ${dealerName}. Text ${textHint} to ${displayPhone} for photos & availability.\n\n` +
       tags,
     x: xText.length > 240 ? `${xText.slice(0, 237).trimEnd()}...` : xText,
     tiktok:
       `Just landed: ${title}\n` +
       `${priceText} • ${milesText}\n` +
-      `Text INFO ${stock} to ${displayPhone} before it's gone.\n` +
+      `Text ${textHint} to ${displayPhone} before it's gone.\n` +
       `${tags} #CarTok`,
     youtube:
       `${title} | ${dealerName}\n\n` +
       `Price: ${priceText}\n` +
       `Mileage: ${milesText}\n` +
       `Stock: ${stock}\n\n` +
-      `Text INFO ${stock} to ${displayPhone} for photos, availability, or to book a test drive.\n\n` +
+      `Text ${textHint} to ${displayPhone} for photos, availability, or to book a test drive.\n\n` +
       tags,
   }
 }
@@ -120,21 +140,24 @@ function captionText(value) {
   return textValue(value)
 }
 
-function buildKit({ dealerName, rawPhone, mode, cars }) {
+function buildKit({ dealerName, rawPhone, mode, cars, repCode = '' }) {
   const phoneE164 = normalizeE164(rawPhone)
   const displayPhone = formatDisplayPhone(phoneE164)
   const name = dealerName || 'This dealership'
-  const universalLink = phoneE164 ? smsLink(phoneE164, 'VIP') : ''
+  const code = String(repCode || '').trim().toUpperCase()
+  const universalBody = smsBodyFor({ repCode: code })
+  const universalLink = phoneE164 ? smsLink(phoneE164, universalBody) : ''
 
   return {
     dealerName: name,
     mode: phoneE164 ? mode : 'no_phone',
     phoneE164,
     displayPhone,
+    repCode: code,
     universalSmsLink: universalLink,
     universalQrCodeUrl: universalLink ? qrCodeUrl(universalLink) : '',
     universalCaption: phoneE164
-      ? `Shopping for your next car at ${name}? Text VIP to ${displayPhone} for live deals, photos & availability.`
+      ? `Shopping for your next car at ${name}? Text ${universalBody} to ${displayPhone} for live deals, photos & availability.`
       : '',
     vehicles: (cars || [])
       .map((car, index) => {
@@ -143,7 +166,8 @@ function buildKit({ dealerName, rawPhone, mode, cars }) {
         const title = titleOf(car)
         const priceText = priceTextOf(car)
         const milesText = milesTextOf(car)
-        const link = phoneE164 ? smsLink(phoneE164, `INFO ${stock}`) : ''
+        const body = smsBodyFor({ repCode: code, stock })
+        const link = phoneE164 ? smsLink(phoneE164, body) : ''
         return {
           id: textValue(car.id) || `billboard_${index}`,
           stockNumber: stock,
@@ -161,6 +185,7 @@ function buildKit({ dealerName, rawPhone, mode, cars }) {
             title,
             priceText,
             milesText,
+            repCode: code,
             ...makeModelOf(car, title),
           }),
         }
@@ -268,18 +293,26 @@ function matchesSearch(car, needle) {
   )
 }
 
-export async function getBillboardKit({ dealerName: fallbackName = '', page = 1, limit = 9, search = '' } = {}) {
+export async function getBillboardKit({
+  dealerName: fallbackName = '',
+  page = 1,
+  limit = 9,
+  search = '',
+  repCode = '',
+} = {}) {
   const params = new URLSearchParams({
     page: String(page),
     limit: String(limit),
   })
   const query = String(search || '').trim()
   if (query) params.set('search', query)
+  const code = String(repCode || '').trim().toUpperCase()
+  if (code) params.set('repCode', code)
 
   try {
     const payload = await apiRequest(`/api/dealership/billboard-kit?${params.toString()}`)
     const kit = mapServerKit(payload)
-    if (kit) return kit
+    if (kit) return { ...kit, repCode: code || kit.repCode || '' }
   } catch {
     // Billboard route is not on the server yet. Build the kit from live data.
   }
@@ -302,6 +335,7 @@ export async function getBillboardKit({ dealerName: fallbackName = '', page = 1,
     rawPhone,
     mode: livePhone ? 'ai_sms_live' : 'direct_manager_cell',
     cars,
+    repCode: code,
   })
 
   const filtered = fullKit.vehicles.filter((car) => matchesSearch(car, query.toLowerCase()))

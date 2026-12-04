@@ -220,7 +220,18 @@ export function mapLead(raw) {
     dealership: namedValue(raw.dealership, 'Unassigned'),
     dealershipId: raw.dealershipId || raw.dealership?.id || null,
     salesperson: namedValue(raw.salesperson, 'Unassigned') || 'Unassigned',
-    salespersonId: raw.salespersonId || raw.salesperson?.id || null,
+    salespersonId:
+      raw.salespersonId ||
+      raw.assignedSalespersonId ||
+      raw.salesperson?.id ||
+      null,
+    sourceCode: textValue(raw.sourceCode || raw.source_code).toUpperCase(),
+    locked: (() => {
+      const value = raw.locked
+      if (typeof value === 'boolean') return value
+      if (value == null || value === '') return false
+      return value === 1 || value === '1' || String(value).toLowerCase() === 'true'
+    })(),
     createdAt,
     createdLabel: formatDate(createdAt),
     pipelineType,

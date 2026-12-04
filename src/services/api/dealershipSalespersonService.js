@@ -12,6 +12,8 @@ function mapSalesperson(raw) {
     sold: Number(raw.sold ?? raw.soldDeals ?? 0) || 0,
     dealership: textValue(raw.dealership),
     currentLeads: Number(raw.currentLeads ?? raw.assigned ?? 0) || 0,
+    repCode: textValue(raw.repCode || raw.rep_code || raw.code).toUpperCase(),
+    isActive: raw.isActive !== false && raw.is_active !== false && raw.is_active !== 0,
   }
 }
 
