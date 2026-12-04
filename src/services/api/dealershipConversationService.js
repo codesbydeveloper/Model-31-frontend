@@ -1,6 +1,12 @@
 import { apiRequest } from './http'
 import { extractList, extractItem, textValue, formatStamp } from './payload'
 
+function boolFlag(value) {
+  if (typeof value === 'boolean') return value
+  if (value == null || value === '') return false
+  return value === 1 || value === '1' || String(value).toLowerCase() === 'true'
+}
+
 function mapConversation(raw) {
   if (!raw || typeof raw !== 'object') return null
   const lead = raw.lead && typeof raw.lead === 'object' ? raw.lead : {}
@@ -17,6 +23,15 @@ function mapConversation(raw) {
     vehicle: textValue(raw.vehicle || lead.vehicle),
     source: textValue(raw.source || lead.source),
     lastMessage: textValue(raw.lastMessage || raw.last_message || raw.preview || raw.message),
+    optedOut: boolFlag(raw.optedOut ?? raw.opted_out ?? lead.optedOut ?? lead.opted_out),
+    tcpaConsentStatus: boolFlag(
+      raw.tcpaConsentStatus ??
+        raw.tcpa_consent_status ??
+        lead.tcpaConsentStatus ??
+        lead.tcpa_consent_status,
+    ),
+    consentTimestamp: raw.consentTimestamp || raw.consent_timestamp || lead.consentTimestamp || null,
+    consentSource: textValue(raw.consentSource || raw.consent_source || lead.consentSource),
   }
 }
 

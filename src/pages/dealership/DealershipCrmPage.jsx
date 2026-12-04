@@ -176,6 +176,7 @@ function UploadCard({
   countLabel,
   required,
   optional,
+  note,
   buttonLabel,
   busy,
   sampleBusy,
@@ -221,6 +222,9 @@ function UploadCard({
           <p className="mt-4 text-xs text-[var(--text-muted)]">
             CSV file. The header row must use these column names.
           </p>
+          {note ? (
+            <p className="mt-2 text-xs text-[var(--text-secondary)]">{note}</p>
+          ) : null}
         </div>
         <Button variant="secondary" className="shrink-0 self-end sm:self-center" disabled={disabled} onClick={onSample}>
           <Download size={16} />
@@ -242,6 +246,7 @@ export default function DealershipCrmPage() {
   const [chargesError, setChargesError] = useState('')
   const [uploading, setUploading] = useState('')
   const [uploadTarget, setUploadTarget] = useState('')
+  const [leadUploadReport, setLeadUploadReport] = useState(null)
 
   const loadCounts = useCallback(async () => {
     try {
@@ -314,8 +319,11 @@ export default function DealershipCrmPage() {
     if (!file) return
     setUploading('leads')
     try {
-      const message = await dealershipCrmService.uploadBdcLeads(file)
+      const result = await dealershipCrmService.uploadBdcLeads(file)
+      const message = typeof result === 'string' ? result : result.message
+      const rowReport = typeof result === 'string' ? [] : result.rowReport || []
       showToast(message)
+      setLeadUploadReport({ message, rowReport })
       setUploadTarget('')
       await loadCounts()
     } catch (err) {
@@ -389,7 +397,15 @@ export default function DealershipCrmPage() {
           count={total}
           countLabel={total === 1 ? 'lead uploaded' : 'leads uploaded'}
           required={['name', 'phone', 'vehicle_interest']}
-          optional={['email', 'trade_in']}
+          optional={[
+            'email',
+            'trade_in',
+            'tcpa_consent_status',
+            'consent_timestamp',
+            'consent_source',
+            'consent_ip_or_signature',
+          ]}
+          note="Consent columns are optional: a lead without consent is imported, but automatic texts to it are blocked. consent_timestamp must be a real date, not in the future. The Sample CSV includes the consent columns."
           buttonLabel="Upload Leads"
           busy={uploading === 'leads'}
           sampleBusy={uploading === 'leads-sample'}
@@ -397,6 +413,49 @@ export default function DealershipCrmPage() {
           onUpload={() => setUploadTarget('leads')}
           onSample={() => void downloadLeadsSample()}
         />
+        {leadUploadReport ? (
+          <Card padding={false} className="overflow-hidden">
+            <div className="flex items-start justify-between gap-4 px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                  Last leads upload
+                </h2>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                  {leadUploadReport.message}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss upload report"
+                onClick={() => setLeadUploadReport(null)}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="border-t border-[var(--border-default)] bg-[var(--bg-app)] px-5 py-4 sm:px-6">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                Row report
+              </p>
+              {leadUploadReport.rowReport.length ? (
+                <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
+                  {leadUploadReport.rowReport.map((line, index) => (
+                    <li
+                      key={`${index}-${line}`}
+                      className="rounded-md border border-[var(--border-default)] bg-white px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+                    >
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                  No row warnings were reported for this upload.
+                </p>
+              )}
+            </div>
+          </Card>
+        ) : null}
         <UploadCard
           icon={Car}
           title="Inventory"
@@ -472,7 +531,7 @@ export default function DealershipCrmPage() {
       <CsvUploadModal
         open={uploadTarget === 'leads'}
         title="Upload Leads"
-        hint="Drop the leads CSV here, or choose the file from this computer. It is sent when you click Upload."
+        hint="Drop the leads CSV here, or choose the file from this computer. It is sent when you click Upload. Leads without consent are imported, but automatic texts to them are blocked."
         uploading={uploading === 'leads'}
         onClose={closeUpload}
         onUpload={(file) => void uploadLeads(file)}

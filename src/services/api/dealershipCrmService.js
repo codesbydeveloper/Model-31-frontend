@@ -69,9 +69,30 @@ function uploadFile(path, file) {
   return apiRequest(path, { method: 'POST', body })
 }
 
+function rowReportFrom(payload) {
+  const items = extractList(payload, ['rowReport'])
+  if (items.length) {
+    return items
+      .map((item) => {
+        if (typeof item === 'string') return item
+        if (!item || typeof item !== 'object') return ''
+        const text = textValue(item.message || item.report || item.detail || item.reason || item.status)
+        const row = item.row ?? item.rowNumber ?? item.line
+        if (row != null && text && !/^row\s/i.test(text)) return `Row ${row}: ${text}`
+        return text || (row != null ? `Row ${row}` : '')
+      })
+      .filter(Boolean)
+  }
+  const single = textValue(payload?.rowReport || payload?.data?.rowReport)
+  return single ? [single] : []
+}
+
 export async function uploadBdcLeads(file) {
-  const payload = await uploadFile('/api/dealership/crm/leads/upload', file)
-  return textValue(payload?.message) || 'Leads uploaded.'
+  const payload = await uploadFile('/api/dealership/leads/upload', file)
+  return {
+    message: textValue(payload?.message || payload?.data?.message) || 'Leads uploaded.',
+    rowReport: rowReportFrom(payload),
+  }
 }
 
 export async function uploadBdcInventory(file) {

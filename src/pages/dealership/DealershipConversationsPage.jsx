@@ -10,8 +10,11 @@ import Input from '../../components/common/Input'
 import Select from '../../components/common/Select'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import EmptyState from '../../components/ui/EmptyState'
+import ConsentBadge from '../../components/leads/ConsentBadge'
 import { useToast } from '../../hooks/useToast'
 import dealershipConversationService from '../../services/api/dealershipConversationService'
+import dealershipLeadService from '../../services/api/dealershipLeadService'
+import { tcpaBlockMessage } from '../../utils/tcpaGuard'
 
 const SEARCH_DEBOUNCE_MS = 400
 
@@ -33,12 +36,14 @@ export default function DealershipConversationsPage() {
   const [threads, setThreads] = useState([])
   const [selectedId, setSelectedId] = useState(params.get('lead') || '')
   const [messages, setMessages] = useState([])
+  const [selectedLead, setSelectedLead] = useState(null)
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [draft, setDraft] = useState('')
   const [senderType, setSenderType] = useState('AI')
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [blockReason, setBlockReason] = useState('')
 
   const loadThreads = useCallback(async () => {
     try {
@@ -74,6 +79,25 @@ export default function DealershipConversationsPage() {
     [showToast],
   )
 
+  const loadLeadConsent = useCallback(async (leadId) => {
+    if (!leadId) {
+      setSelectedLead(null)
+      setBlockReason('')
+      return
+    }
+    try {
+      const lead = await dealershipLeadService.getDealershipLead(leadId)
+      if (lead) {
+        setSelectedLead(lead)
+        setBlockReason(lead.optedOut ? 'Customer opted out' : '')
+      } else {
+        setSelectedLead(null)
+      }
+    } catch {
+      setSelectedLead(null)
+    }
+  }, [])
+
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
@@ -86,14 +110,23 @@ export default function DealershipConversationsPage() {
 
   useEffect(() => {
     if (!selectedId) return undefined
-    const t = window.setTimeout(() => void loadMessages(selectedId), 0)
+    setDraft('')
+    setBlockReason('')
+    const t = window.setTimeout(() => {
+      void loadMessages(selectedId)
+      void loadLeadConsent(selectedId)
+    }, 0)
     return () => window.clearTimeout(t)
-  }, [selectedId, loadMessages])
+  }, [selectedId, loadMessages, loadLeadConsent])
+
+  const optedOut = Boolean(selectedLead?.optedOut)
+  const sendDisabled = sending || !draft.trim() || optedOut
 
   const send = async (e) => {
     e.preventDefault()
-    if (!selectedId || !draft.trim()) return
+    if (!selectedId || !draft.trim() || optedOut) return
     setSending(true)
+    setBlockReason('')
     try {
       await dealershipConversationService.sendDealershipMessage(selectedId, {
         senderType,
@@ -102,7 +135,16 @@ export default function DealershipConversationsPage() {
       setDraft('')
       await loadMessages(selectedId)
     } catch (err) {
-      showToast(err.message || 'Unable to send message.', 'error')
+      const blocked = tcpaBlockMessage(err)
+      if (blocked) {
+        setBlockReason(blocked)
+        showToast(blocked, 'error')
+        if (/opted out/i.test(blocked)) {
+          setSelectedLead((prev) => (prev ? { ...prev, optedOut: true } : prev))
+        }
+      } else {
+        showToast(err.message || 'Unable to send message.', 'error')
+      }
     } finally {
       setSending(false)
     }
@@ -166,10 +208,17 @@ export default function DealershipConversationsPage() {
           </Card>
           <Card className="flex max-h-[70vh] flex-col p-4">
             <div className="mb-3 border-b border-[var(--border-default)] pb-2">
-              <p className="font-semibold">{selectedThread?.customerName || 'Thread'}</p>
-              {threadDetail(selectedThread) ? (
-                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{threadDetail(selectedThread)}</p>
-              ) : null}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold">{selectedThread?.customerName || 'Thread'}</p>
+                  {threadDetail(selectedThread) ? (
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                      {threadDetail(selectedThread)}
+                    </p>
+                  ) : null}
+                </div>
+                {selectedLead ? <ConsentBadge lead={selectedLead} /> : null}
+              </div>
             </div>
             <div className="flex-1 space-y-2 overflow-y-auto">
               {messages.length === 0 ? (
@@ -197,18 +246,34 @@ export default function DealershipConversationsPage() {
                 ))
               )}
             </div>
-            <form className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[140px_1fr_auto]" onSubmit={send}>
+            {(blockReason || optedOut) && (
+              <div
+                role="alert"
+                className="mt-3 rounded-[var(--radius-md)] border border-[var(--status-error)]/30 bg-[var(--status-error-bg)] px-3 py-2.5 text-sm text-[var(--status-error)]"
+              >
+                {optedOut ? 'Customer opted out' : blockReason}
+              </div>
+            )}
+            <form
+              className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[140px_1fr_auto]"
+              onSubmit={send}
+            >
               <Select
                 value={senderType}
                 onChange={(e) => setSenderType(e.target.value)}
                 options={['AI', 'STAFF', 'CUSTOMER']}
+                disabled={optedOut}
               />
               <Input
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder="Write a message"
+                onChange={(e) => {
+                  setDraft(e.target.value)
+                  if (blockReason && !optedOut) setBlockReason('')
+                }}
+                placeholder={optedOut ? 'Sending is blocked — customer opted out' : 'Write a message'}
+                disabled={optedOut}
               />
-              <Button type="submit" disabled={sending || !draft.trim()}>
+              <Button type="submit" disabled={sendDisabled}>
                 {sending ? <LoadingSpinner size={16} /> : 'Send'}
               </Button>
             </form>

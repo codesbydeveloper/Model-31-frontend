@@ -1,6 +1,14 @@
 import { classifyLead } from '../utils/pipeline'
 
-export const LEAD_STATUSES = ['NEW', 'QUALIFYING', 'QUALIFIED', 'ROUTED', 'CLOSED']
+export const LEAD_STATUSES = [
+  'NEW',
+  'CONTACTED',
+  'QUALIFYING',
+  'QUALIFIED',
+  'ROUTED',
+  'APPOINTMENT',
+  'CLOSED',
+]
 
 export const LEAD_TIERS = ['A', 'B', 'C']
 

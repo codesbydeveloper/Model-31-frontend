@@ -4,7 +4,6 @@ import { Check, Copy, Eye, EyeOff } from 'lucide-react'
 import PageHeader from '../../components/layout/PageHeader'
 import Breadcrumbs from '../../components/layout/Breadcrumbs'
 import Card from '../../components/common/Card'
-import Toggle from '../../components/common/Toggle'
 import Button from '../../components/common/Button'
 import Input from '../../components/common/Input'
 import Select from '../../components/common/Select'
@@ -13,13 +12,6 @@ import LoadingSpinner from '../../components/common/LoadingSpinner'
 import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../hooks/useToast'
 import dealershipSettingsService from '../../services/api/dealershipSettingsService'
-
-const LABELS = {
-  leadAlerts: 'Lead Alerts',
-  crmAutoSync: 'CRM Auto Sync',
-  appointmentReminders: 'Appointment Reminders',
-  afterHoursRouting: 'After Hours Routing',
-}
 
 const PROVIDERS = [
   { value: 'Twilio', label: 'Twilio' },
@@ -57,6 +49,8 @@ const EMPTY_SMS = {
   managerEmail: '',
   timezone: 'America/New_York',
   carrierProfileId: '',
+  legalName: '',
+  smsA2pStatus: 'none',
   hasAuthToken: false,
   connected: false,
 }
@@ -270,39 +264,27 @@ function TextAccountForm({
 export default function DealershipSettingsPage() {
   const { user } = useAuth()
   const { showToast } = useToast()
-  const [settings, setSettings] = useState({
-    leadAlerts: true,
-    crmAutoSync: true,
-    appointmentReminders: true,
-    afterHoursRouting: false,
-  })
   const [sms, setSms] = useState(EMPTY_SMS)
   const [smsErrors, setSmsErrors] = useState({})
   const [showSecret, setShowSecret] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
   const [savingSms, setSavingSms] = useState(false)
   const [emailAi, setEmailAi] = useState(null)
   const [textChoice, setTextChoice] = useState(null)
   const [emailForm, setEmailForm] = useState(EMPTY_EMAIL)
   const [emailErrors, setEmailErrors] = useState({})
   const [activating, setActivating] = useState(false)
+  const [savingLegal, setSavingLegal] = useState(false)
+  const [legalError, setLegalError] = useState('')
   const [savingCrm, setSavingCrm] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
-    const [settingsResult, smsResult, emailResult] = await Promise.allSettled([
-      dealershipSettingsService.getDealershipSettings(),
+    const [smsResult, emailResult] = await Promise.allSettled([
       dealershipSettingsService.getDealershipSmsAccount(),
       dealershipSettingsService.getEmailAi(),
     ])
-
-    if (settingsResult.status === 'fulfilled') {
-      setSettings(settingsResult.value)
-    } else {
-      showToast(settingsResult.reason?.message || 'Unable to load settings.', 'error')
-    }
 
     let loadedSms = null
     if (smsResult.status === 'fulfilled' && smsResult.value) {
@@ -316,7 +298,7 @@ export default function DealershipSettingsPage() {
         phoneNumber: hideDetails ? '' : loadedSms.phoneNumber,
         carrierProfileId: hideDetails ? '' : loadedSms.carrierProfileId || '',
       })
-    } else if (smsResult.status === 'rejected' && settingsResult.status === 'fulfilled') {
+    } else if (smsResult.status === 'rejected') {
       showToast(smsResult.reason?.message || 'Unable to load text message settings.', 'error')
     }
 
@@ -349,18 +331,6 @@ export default function DealershipSettingsPage() {
     return () => window.clearTimeout(t)
   }, [load])
 
-  const save = async () => {
-    setSaving(true)
-    try {
-      setSettings(await dealershipSettingsService.updateDealershipSettings(settings))
-      showToast('Settings saved successfully.')
-    } catch (err) {
-      showToast(err.message || 'Unable to save settings.', 'error')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const updateSms = (patch) => {
     setSms((prev) => ({ ...prev, ...patch }))
     setSmsErrors((prev) => {
@@ -390,6 +360,8 @@ export default function DealershipSettingsPage() {
         ...EMPTY_SMS,
         providerType: saved.providerType || sms.providerType,
         timezone: saved.timezone || sms.timezone,
+        legalName: saved.legalName || sms.legalName,
+        smsA2pStatus: saved.smsA2pStatus || sms.smsA2pStatus,
         managerMobile: saved.managerMobile || sms.managerMobile.replace(/\s/g, ''),
         managerEmail: saved.managerEmail || String(sms.managerEmail || '').trim(),
         hasAuthToken: true,
@@ -408,6 +380,33 @@ export default function DealershipSettingsPage() {
       )
     } finally {
       setSavingSms(false)
+    }
+  }
+
+  const saveLegalName = async () => {
+    const legalName = String(sms.legalName || '').trim()
+    if (!legalName) {
+      setLegalError('Enter the legal dealership name.')
+      return
+    }
+    if (legalName.length > 191) {
+      setLegalError('Legal dealership name is too long.')
+      return
+    }
+    setLegalError('')
+    setSavingLegal(true)
+    try {
+      const saved = await dealershipSettingsService.updateDealershipLegalName(legalName)
+      setSms((prev) => ({
+        ...prev,
+        legalName: saved.legalName || legalName,
+        smsA2pStatus: saved.smsA2pStatus || prev.smsA2pStatus,
+      }))
+      showToast('Legal dealership name saved.')
+    } catch (err) {
+      showToast(err.message || 'Unable to save the legal dealership name.', 'error')
+    } finally {
+      setSavingLegal(false)
     }
   }
 
@@ -504,6 +503,15 @@ export default function DealershipSettingsPage() {
     : textConnected
       ? { variant: 'ready', label: 'Connected' }
       : { variant: 'pending', label: 'Not connected' }
+  const a2pStatus = String(sms.smsA2pStatus || 'none').toLowerCase()
+  const a2pBadge =
+    a2pStatus === 'registered'
+      ? { variant: 'ready', label: 'Registered' }
+      : a2pStatus === 'pending'
+        ? { variant: 'pending', label: 'Pending' }
+        : { variant: 'error', label: 'Not registered' }
+  const previewName = String(sms.legalName || '').trim() || 'BMW of Miami LLC'
+  const firstMessagePreview = `Hi John, this is ${previewName}. Your Accord is still available. Reply STOP to opt out.`
 
   return (
     <div className="mx-auto w-full max-w-3xl">
@@ -512,29 +520,7 @@ export default function DealershipSettingsPage() {
         title="Dealership Settings"
         description={`Configuration for ${user?.dealership || 'this dealership'}.`}
       />
-      <Card className="space-y-4">
-        {loading ? (
-          <div className="flex justify-center py-10">
-            <LoadingSpinner size={24} />
-          </div>
-        ) : (
-          Object.entries(LABELS).map(([key, label]) => (
-            <Toggle
-              key={key}
-              label={label}
-              checked={Boolean(settings[key])}
-              onChange={(next) => setSettings((prev) => ({ ...prev, [key]: next }))}
-            />
-          ))
-        )}
-        <div className="flex justify-end">
-          <Button onClick={save} disabled={saving || loading}>
-            {saving ? <LoadingSpinner size={16} /> : 'Save Settings'}
-          </Button>
-        </div>
-      </Card>
-
-      <Card id="text-messages" className="mt-4 space-y-4">
+      <Card id="text-messages" className="space-y-4">
         <div>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-[var(--text-primary)]">Text messages</h2>
@@ -713,6 +699,71 @@ export default function DealershipSettingsPage() {
                 />
               </div>
             )}
+          </div>
+        )}
+      </Card>
+
+      <Card className="mt-6 space-y-5">
+        <div>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              Texting compliance (TCPA)
+            </h2>
+            {!loading && <Badge variant={a2pBadge.variant}>{a2pBadge.label}</Badge>}
+          </div>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            The legal name and A2P registration used before any automatic text is sent.
+          </p>
+        </div>
+
+        {loading ? (
+          <div className="flex justify-center py-10">
+            <LoadingSpinner size={24} />
+          </div>
+        ) : (
+          <div className="grid gap-5">
+            <div>
+              <Input
+                label="Legal dealership name"
+                name="legalName"
+                value={sms.legalName}
+                error={legalError}
+                placeholder="BMW of Miami LLC"
+                autoComplete="organization"
+                onChange={(event) => {
+                  setLegalError('')
+                  updateSms({ legalName: event.target.value })
+                }}
+              />
+              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                The full legal name of the dealership, as it should appear in the first text.
+              </p>
+              <div className="mt-3 flex justify-end">
+                <Button onClick={saveLegalName} disabled={savingLegal}>
+                  {savingLegal ? <LoadingSpinner size={16} /> : 'Save legal name'}
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-default)] pt-4">
+              <div>
+                <p className="text-sm font-medium text-[var(--text-primary)]">A2P 10DLC registration</p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  Automatic texts can only send from a registered number. Anything else is blocked.
+                </p>
+              </div>
+              <Badge variant={a2pBadge.variant}>{a2pBadge.label}</Badge>
+            </div>
+
+            <div className="border-t border-[var(--border-default)] pt-4">
+              <p className="text-sm font-medium text-[var(--text-primary)]">First message preview</p>
+              <div className="mt-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-muted)] px-4 py-3">
+                <p className="text-sm text-[var(--text-primary)]">{firstMessagePreview}</p>
+              </div>
+              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                Added automatically to the first text to each customer. Not editable.
+              </p>
+            </div>
           </div>
         )}
       </Card>

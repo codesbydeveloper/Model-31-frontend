@@ -69,6 +69,12 @@ function mapSmsAccount(raw) {
     managerEmail: textValue(source.managerEmail || source.manager_email),
     timezone: textValue(source.timezone || source.dealership_timezone) || 'America/New_York',
     carrierProfileId: textValue(source.carrierProfileId || source.carrier_profile_id),
+    legalName: textValue(
+      source.legalName || source.legal_name || source.dealership?.legalName || source.dealership?.legal_name,
+    ),
+    smsA2pStatus:
+      textValue(source.smsA2pStatus || source.sms_a2p_status || source.a2pStatus || source.a2p_status).toLowerCase() ||
+      'none',
     hasAuthToken,
     connected: Boolean(source.connected || hasAuthToken),
   }
@@ -106,10 +112,19 @@ export async function updateDealershipSmsAccount(form) {
   }
   const authToken = textValue(form.authToken)
   if (authToken) body.authToken = authToken
+  if (form.legalName != null) body.legalName = textValue(form.legalName)
 
   const payload = await apiRequest('/api/dealership/sms-account', {
     method: 'PUT',
     body,
+  })
+  return mapSmsAccount(payload)
+}
+
+export async function updateDealershipLegalName(legalName) {
+  const payload = await apiRequest('/api/dealership/sms-account', {
+    method: 'PUT',
+    body: { legalName: textValue(legalName) },
   })
   return mapSmsAccount(payload)
 }
@@ -181,6 +196,7 @@ const dealershipSettingsService = {
   updateDealershipSettings,
   getDealershipSmsAccount,
   updateDealershipSmsAccount,
+  updateDealershipLegalName,
   connectDealershipSmsAccount,
   disconnectDealershipSmsAccount,
   deleteDealershipSmsAccount,

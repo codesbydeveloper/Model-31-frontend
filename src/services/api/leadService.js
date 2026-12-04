@@ -225,6 +225,24 @@ export function mapLead(raw) {
     createdLabel: formatDate(createdAt),
     pipelineType,
     aiPaused: Boolean(raw.aiPaused),
+    tcpaConsentStatus: (() => {
+      const value = raw.tcpaConsentStatus ?? raw.tcpa_consent_status
+      if (typeof value === 'boolean') return value
+      if (value == null || value === '') return false
+      return value === 1 || value === '1' || String(value).toLowerCase() === 'true'
+    })(),
+    consentTimestamp: raw.consentTimestamp || raw.consent_timestamp || null,
+    consentSource: textValue(raw.consentSource || raw.consent_source),
+    consentIpOrSignature: textValue(
+      raw.consentIpOrSignature || raw.consent_ip_or_signature,
+    ),
+    optedOut: (() => {
+      const value = raw.optedOut ?? raw.opted_out
+      if (typeof value === 'boolean') return value
+      if (value == null || value === '') return false
+      return value === 1 || value === '1' || String(value).toLowerCase() === 'true'
+    })(),
+    timezone: textValue(raw.timezone),
     scoreBreakdown:
       raw.scoreBreakdown && typeof raw.scoreBreakdown === 'object' && !Array.isArray(raw.scoreBreakdown)
         ? raw.scoreBreakdown

@@ -22,6 +22,25 @@ export async function getDealershipLeads({
   }
 }
 
+export async function getDealershipLeadStatuses() {
+  const payload = await apiRequest('/api/dealership/leads/statuses')
+  const statuses = extractList(payload, ['statuses'])
+  if (statuses.length) {
+    return statuses
+      .map((item) => {
+        if (typeof item === 'string') return { value: item, label: item }
+        const value = item?.value ?? item?.status ?? item?.name ?? item?.label
+        if (!value) return null
+        return { value: String(value), label: String(item.label ?? value) }
+      })
+      .filter(Boolean)
+  }
+  return extractList(payload, ['values']).map((value) => ({
+    value: String(value),
+    label: String(value),
+  }))
+}
+
 export async function getDealershipLead(id) {
   const payload = await apiRequest(`/api/dealership/leads/${id}`)
   return mapLead(extractItem(payload, ['lead']))
@@ -45,6 +64,7 @@ export async function assignDealershipLead(id, salespersonId) {
 
 const dealershipLeadService = {
   getDealershipLeads,
+  getDealershipLeadStatuses,
   getDealershipLead,
   updateDealershipLeadStatus,
   assignDealershipLead,
