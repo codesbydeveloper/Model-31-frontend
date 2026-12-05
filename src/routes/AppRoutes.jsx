@@ -384,6 +384,11 @@ export default function AppRoutes() {
             element={<SalespersonScriptDetailPage />}
           />
           <Route path="salesperson/billboard" element={<SalespersonBillboardPage />} />
+          <Route
+            path="salesperson/settings"
+            element={<DealershipSettingsPage readOnly />}
+          />
+          <Route path="salesperson/crm" element={<DealershipCrmPage readOnly />} />
           <Route path="salesperson/inventory/quarantine" element={<QuarantineQueuePage />} />
           <Route path="salesperson/inventory/price-approval" element={<PriceApprovalPage />} />
           <Route path="salesperson/inventory/batch-history" element={<InventoryBatchHistoryPage />} />

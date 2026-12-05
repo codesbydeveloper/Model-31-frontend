@@ -11,9 +11,9 @@ export const ROLES = {
 
 export const ROLE_DASHBOARD_PATHS = {
   [ROLES.SUPER_ADMIN]: '/super-admin/billing',
-  [ROLES.DEALERSHIP_ADMIN]: '/dealership/dashboard',
+  [ROLES.DEALERSHIP_ADMIN]: '/dealership/settings',
   [ROLES.BDC_MANAGER]: '/bdc/dashboard',
-  [ROLES.SALESPERSON]: '/salesperson/dashboard',
+  [ROLES.SALESPERSON]: '/salesperson/conversations',
   [ROLES.MARKETING_MANAGER]: '/marketing/dashboard',
   [ROLES.SERVICE_ADVISOR]: '/service-advisor/dashboard',
   [ROLES.SERVICE_MANAGER]: '/service-manager/dashboard',

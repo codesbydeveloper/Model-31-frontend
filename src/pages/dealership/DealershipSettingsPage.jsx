@@ -78,9 +78,10 @@ function defaultFirstPreview(legalName) {
   return `Hi John, this is ${name}. Your Accord is still available. Reply STOP to opt out.`
 }
 
-export default function DealershipSettingsPage() {
+export default function DealershipSettingsPage({ readOnly = false }) {
   const { user } = useAuth()
   const { showToast } = useToast()
+  const locked = Boolean(readOnly)
   const [form, setForm] = useState(EMPTY_FORM)
   const [errors, setErrors] = useState({})
   const [quickStart, setQuickStart] = useState(EMPTY_QUICK_START)
@@ -339,15 +340,24 @@ export default function DealershipSettingsPage() {
       <Breadcrumbs />
       <PageHeader
         title="Settings"
-        description={`Dealership setup for ${user?.dealership || 'this store'}.`}
+        description={
+          locked
+            ? `View-only settings for ${user?.dealership || 'this store'}.`
+            : `Dealership setup for ${user?.dealership || 'this store'}.`
+        }
       />
+      {locked ? (
+        <p className="mb-4 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-muted)] px-3 py-2 text-sm text-[var(--text-secondary)]">
+          View only — ask a Dealership Admin to change these settings.
+        </p>
+      ) : null}
 
       {loading ? (
         <Card className="flex justify-center py-12">
           <LoadingSpinner size={24} />
         </Card>
       ) : (
-        <div className="grid gap-6">
+        <fieldset disabled={locked} className="m-0 grid min-w-0 gap-6 border-0 p-0">
           {/* Carrier */}
           <Card className="space-y-4">
             <div className="flex items-start justify-between gap-3">
@@ -423,11 +433,13 @@ export default function DealershipSettingsPage() {
                 onChange={(event) => patchForm({ carrierProfileId: event.target.value })}
               />
             )}
-            <div className="flex justify-end">
-              <Button onClick={saveCarrier} disabled={savingCarrier}>
-                {savingCarrier ? <LoadingSpinner size={16} /> : 'Save carrier'}
-              </Button>
-            </div>
+            {!locked ? (
+              <div className="flex justify-end">
+                <Button onClick={saveCarrier} disabled={savingCarrier}>
+                  {savingCarrier ? <LoadingSpinner size={16} /> : 'Save carrier'}
+                </Button>
+              </div>
+            ) : null}
           </Card>
 
           {/* Manager + CRM ADF */}
@@ -477,11 +489,13 @@ export default function DealershipSettingsPage() {
                 Used when an appointment is booked or a buyer arrives. Leave blank to skip ADF notes.
               </p>
             </div>
-            <div className="flex justify-end">
-              <Button onClick={saveContact} disabled={savingContact}>
-                {savingContact ? <LoadingSpinner size={16} /> : 'Save'}
-              </Button>
-            </div>
+            {!locked ? (
+              <div className="flex justify-end">
+                <Button onClick={saveContact} disabled={savingContact}>
+                  {savingContact ? <LoadingSpinner size={16} /> : 'Save'}
+                </Button>
+              </div>
+            ) : null}
           </Card>
 
           {/* Intake email */}
@@ -534,11 +548,13 @@ export default function DealershipSettingsPage() {
               <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
                 Full legal name as it should appear in the first text.
               </p>
-              <div className="mt-3 flex justify-end">
-                <Button onClick={saveLegalName} disabled={savingLegal}>
-                  {savingLegal ? <LoadingSpinner size={16} /> : 'Save legal name'}
-                </Button>
-              </div>
+              {!locked ? (
+                <div className="mt-3 flex justify-end">
+                  <Button onClick={saveLegalName} disabled={savingLegal}>
+                    {savingLegal ? <LoadingSpinner size={16} /> : 'Save legal name'}
+                  </Button>
+                </div>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-default)] pt-4">
@@ -600,11 +616,13 @@ export default function DealershipSettingsPage() {
               autoComplete="off"
               onChange={(event) => patchQuick({ managerEmail: event.target.value })}
             />
-            <div className="flex justify-end">
-              <Button onClick={runQuickStart} disabled={activating}>
-                {activating ? <LoadingSpinner size={16} /> : 'Create intake email'}
-              </Button>
-            </div>
+            {!locked ? (
+              <div className="flex justify-end">
+                <Button onClick={runQuickStart} disabled={activating}>
+                  {activating ? <LoadingSpinner size={16} /> : 'Create intake email'}
+                </Button>
+              </div>
+            ) : null}
           </Card>
 
           {/* Daily CRM Feed */}
@@ -636,7 +654,7 @@ export default function DealershipSettingsPage() {
               <li>Confirm the first file arrives — Model 31 imports it automatically.</li>
             </ol>
           </Card>
-        </div>
+        </fieldset>
       )}
     </div>
   )

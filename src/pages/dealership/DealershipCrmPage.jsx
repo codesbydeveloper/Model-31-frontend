@@ -215,6 +215,7 @@ function HubBlockCard({
   busy,
   sampleBusy,
   disabled,
+  hideUpload = false,
   onUpload,
   onSample,
 }) {
@@ -233,10 +234,12 @@ function HubBlockCard({
             <p className="mt-1 max-w-xl text-sm text-[var(--text-secondary)]">{block.summary}</p>
           </div>
         </div>
-        <Button disabled={disabled} onClick={onUpload}>
-          <Upload size={16} />
-          {busy ? 'Uploading...' : 'Upload'}
-        </Button>
+        {!hideUpload ? (
+          <Button disabled={disabled} onClick={onUpload}>
+            <Upload size={16} />
+            {busy ? 'Uploading...' : 'Upload'}
+          </Button>
+        ) : null}
       </div>
       <div className="flex flex-col gap-4 border-t border-[var(--border-default)] bg-[var(--bg-app)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="min-w-0 flex-1">
@@ -258,7 +261,7 @@ function HubBlockCard({
         <Button
           variant="secondary"
           className="shrink-0 self-end sm:self-center"
-          disabled={disabled}
+          disabled={Boolean(sampleBusy) || Boolean(busy)}
           onClick={onSample}
         >
           <Download size={16} />
@@ -269,8 +272,9 @@ function HubBlockCard({
   )
 }
 
-export default function DealershipCrmPage() {
+export default function DealershipCrmPage({ readOnly = false }) {
   const { showToast } = useToast()
+  const locked = Boolean(readOnly)
   const [blocks, setBlocks] = useState([])
   const [loading, setLoading] = useState(true)
   const [busyKey, setBusyKey] = useState('')
@@ -390,8 +394,17 @@ export default function DealershipCrmPage() {
       <Breadcrumbs />
       <PageHeader
         title="CSV Hub"
-        description="Upload Inventory, Old leads, and Sold files. Download a sample for each first."
+        description={
+          locked
+            ? 'View-only CSV Hub. Ask a Dealership Admin to upload files.'
+            : 'Upload Inventory, Old leads, and Sold files. Download a sample for each first.'
+        }
       />
+      {locked ? (
+        <p className="mb-4 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-muted)] px-3 py-2 text-sm text-[var(--text-secondary)]">
+          View only — uploads are disabled for Salesperson.
+        </p>
+      ) : null}
 
       {loading ? (
         <div className="flex min-h-[40vh] items-center justify-center">
@@ -406,6 +419,7 @@ export default function DealershipCrmPage() {
                 busy={busyKey === block.id}
                 sampleBusy={busyKey === `${block.id}-sample`}
                 disabled={Boolean(busyKey)}
+                hideUpload={locked}
                 onUpload={() => setUploadTarget(block.id)}
                 onSample={() => void downloadSample(block)}
               />
