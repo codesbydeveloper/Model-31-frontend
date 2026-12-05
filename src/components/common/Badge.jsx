@@ -3,6 +3,7 @@ import { cn } from '../../utils/cn'
 const variants = {
   ready: 'badge-ready',
   pending: 'badge-pending',
+  warn: 'badge-warn',
   error: 'badge-error',
   neutral: 'badge-neutral',
 }

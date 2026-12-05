@@ -73,6 +73,14 @@ export const FOOTER_NAV = [
 export const ROLE_NAVIGATION = {
   [ROLES.SUPER_ADMIN]: [
     {
+      label: 'Billing',
+      path: '/super-admin/billing',
+      icon: Wallet,
+      title: 'Billing',
+      subtitle: 'Rooftop billing · $31',
+      description: 'Cars sold, amount owed, webhook health, export CSV, and View Rooftop.',
+    },
+    {
       label: 'Dashboard',
       path: '/super-admin/dashboard',
       icon: LayoutDashboard,
@@ -352,12 +360,12 @@ export const ROLE_NAVIGATION = {
       description: 'Manage and monitor dealership leads.',
     },
     {
-      label: 'Conversations',
+      label: 'Inbox',
       path: '/dealership/conversations',
       icon: MessageSquare,
-      title: 'Conversations',
-      subtitle: 'Customer Conversations',
-      description: 'Monitor AI and team customer conversations.',
+      title: 'Inbox',
+      subtitle: 'SMS + Email Inbox',
+      description: 'SMS and email threads with takeover, sold, and reassign.',
     },
     {
       label: 'Salespeople',
@@ -385,12 +393,12 @@ export const ROLE_NAVIGATION = {
         'Copy a caption, a text link, and a QR code for any car. No Meta approval needed.',
     },
     {
-      label: 'BDC Lead Manager',
+      label: 'CSV Hub',
       path: '/dealership/crm',
       icon: Contact,
-      title: 'BDC Lead Manager',
-      subtitle: 'BDC Lead Manager',
-      description: 'Upload leads and inventory, then mark a lead sold.',
+      title: 'CSV Hub',
+      subtitle: 'Inventory · Old leads · Sold',
+      description: 'Upload Inventory, Old leads, and Sold CSVs with row reports.',
     },
     {
       label: 'Inventory',

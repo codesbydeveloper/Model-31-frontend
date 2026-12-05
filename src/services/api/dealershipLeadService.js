@@ -78,6 +78,26 @@ export async function reassignDealershipLead(id, salespersonId) {
   }
 }
 
+/** Mark sold — $31 once; second click returns alreadySold / duplicate. */
+export async function markDealershipLeadSold(id) {
+  const payload = await apiRequest(`/api/dealership/leads/${encodeURIComponent(id)}/mark-sold`, {
+    method: 'POST',
+  })
+  const data = payload?.data && typeof payload.data === 'object' ? payload.data : payload
+  const alreadySold = Boolean(data?.alreadySold || data?.already_sold || data?.duplicate)
+  const charged = !alreadySold && data?.charged !== false
+  return {
+    alreadySold,
+    charged,
+    duplicate: Boolean(data?.duplicate || alreadySold),
+    message:
+      payload?.message ||
+      data?.message ||
+      (alreadySold ? 'Already marked sold — no second charge.' : 'Marked sold (+$31).'),
+    lead: mapLead(extractItem(payload, ['lead'])),
+  }
+}
+
 const dealershipLeadService = {
   getDealershipLeads,
   getDealershipLeadStatuses,
@@ -85,6 +105,7 @@ const dealershipLeadService = {
   updateDealershipLeadStatus,
   assignDealershipLead,
   reassignDealershipLead,
+  markDealershipLeadSold,
 }
 
 export default dealershipLeadService

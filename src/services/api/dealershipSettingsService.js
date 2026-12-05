@@ -59,6 +59,11 @@ function smsRecord(payload) {
 function mapSmsAccount(raw) {
   const source = smsRecord(raw)
   const hasAuthToken = Boolean(source.hasAuthToken || source.has_auth_token || source.connected)
+  const a2p =
+    textValue(
+      source.a2pStatus || source.a2p_status || source.smsA2pStatus || source.sms_a2p_status,
+    ).toLowerCase() || 'none'
+
   return {
     providerType: textValue(source.providerType || source.provider_type) || 'Twilio',
     accountSid: textValue(source.accountSid || source.account_sid || source.twilio_account_sid),
@@ -67,14 +72,28 @@ function mapSmsAccount(raw) {
       source.managerMobile || source.manager_mobile || source.sales_alert_phones,
     ),
     managerEmail: textValue(source.managerEmail || source.manager_email),
+    crmAdfEmail: textValue(source.crmAdfEmail || source.crm_adf_email),
+    intakeEmail: textValue(
+      source.intakeEmail || source.intake_email || source.inboundEmail || source.inbound_email,
+    ),
+    dailyCrmFeedEmail: textValue(
+      source.dailyCrmFeedEmail ||
+        source.daily_crm_feed_email ||
+        source.crmFeedEmail ||
+        source.crm_feed_email,
+    ),
+    serviceInboundEmail: textValue(
+      source.serviceInboundEmail || source.service_inbound_email,
+    ),
     timezone: textValue(source.timezone || source.dealership_timezone) || 'America/New_York',
     carrierProfileId: textValue(source.carrierProfileId || source.carrier_profile_id),
     legalName: textValue(
       source.legalName || source.legal_name || source.dealership?.legalName || source.dealership?.legal_name,
     ),
-    smsA2pStatus:
-      textValue(source.smsA2pStatus || source.sms_a2p_status || source.a2pStatus || source.a2p_status).toLowerCase() ||
-      'none',
+    smsA2pStatus: a2p,
+    a2pStatus: a2p,
+    firstMessagePreview: textValue(source.firstMessagePreview || source.first_message_preview),
+    status: textValue(source.status),
     hasAuthToken,
     connected: Boolean(source.connected || hasAuthToken),
   }
@@ -96,13 +115,22 @@ export async function getDealershipSmsAccount() {
   }
 }
 
-export async function updateDealershipSmsAccount(form) {
-  const body = {
-    providerType: form.providerType,
-    accountSid: textValue(form.accountSid),
-    phoneNumber: textValue(form.phoneNumber),
-    timezone: form.timezone,
-    carrierProfileId: textValue(form.carrierProfileId) || null,
+/** Partial PUT — only sends fields present on `form`. Carrier keys optional. */
+export async function updateDealershipSmsAccount(form = {}) {
+  const body = {}
+
+  if (form.providerType != null) body.providerType = form.providerType
+  // Never send blank keys — blank would wipe a saved carrier key on partial saves
+  if (form.accountSid != null) {
+    const accountSid = textValue(form.accountSid)
+    if (accountSid) body.accountSid = accountSid
+  }
+  if (form.phoneNumber != null) {
+    body.phoneNumber = textValue(form.phoneNumber).replace(/\s/g, '')
+  }
+  if (form.timezone != null) body.timezone = form.timezone
+  if (form.carrierProfileId !== undefined) {
+    body.carrierProfileId = textValue(form.carrierProfileId) || null
   }
   if (form.managerMobile != null) {
     body.managerMobile = textValue(form.managerMobile).replace(/\s/g, '')
@@ -110,9 +138,13 @@ export async function updateDealershipSmsAccount(form) {
   if (form.managerEmail != null) {
     body.managerEmail = textValue(form.managerEmail).toLowerCase()
   }
+  if (form.crmAdfEmail !== undefined) {
+    body.crmAdfEmail = textValue(form.crmAdfEmail).toLowerCase()
+  }
+  if (form.legalName != null) body.legalName = textValue(form.legalName)
+
   const authToken = textValue(form.authToken)
   if (authToken) body.authToken = authToken
-  if (form.legalName != null) body.legalName = textValue(form.legalName)
 
   const payload = await apiRequest('/api/dealership/sms-account', {
     method: 'PUT',
@@ -122,11 +154,7 @@ export async function updateDealershipSmsAccount(form) {
 }
 
 export async function updateDealershipLegalName(legalName) {
-  const payload = await apiRequest('/api/dealership/sms-account', {
-    method: 'PUT',
-    body: { legalName: textValue(legalName) },
-  })
-  return mapSmsAccount(payload)
+  return updateDealershipSmsAccount({ legalName })
 }
 
 export async function connectDealershipSmsAccount() {
@@ -150,7 +178,13 @@ function mapEmailAi(raw) {
   return {
     planType,
     emailAiEnabled: boolValue(source.emailAiEnabled ?? source.email_ai_enabled, false),
-    inboundEmail: textValue(source.inboundEmail || source.inbound_email),
+    inboundEmail: textValue(
+      source.inboundEmail || source.inbound_email || source.intakeEmail || source.intake_email,
+    ),
+    intakeEmail: textValue(
+      source.intakeEmail || source.intake_email || source.inboundEmail || source.inbound_email,
+    ),
+    dailyCrmFeedEmail: textValue(source.dailyCrmFeedEmail || source.daily_crm_feed_email),
     serviceInboundEmail: textValue(source.serviceInboundEmail || source.service_inbound_email),
     crmAdfEmail: textValue(source.crmAdfEmail || source.crm_adf_email),
     dealershipName: textValue(source.dealershipName || source.dealership_name || source.name),
@@ -174,15 +208,16 @@ export async function getEmailAi() {
   }
 }
 
+/** Small-dealer quick-start: name + cell + email → creates intake email. */
 export async function onboardEmailOnly(form) {
   const body = {
     name: textValue(form.dealershipName || form.name),
     managerMobile: textValue(form.managerMobile).replace(/\s/g, ''),
     managerEmail: textValue(form.managerEmail).toLowerCase(),
   }
-  const crmAdfEmail = textValue(form.crmAdfEmail).toLowerCase()
-  if (crmAdfEmail) body.crmAdfEmail = crmAdfEmail
-  else if (form.crmAdfEmail !== undefined) body.crmAdfEmail = ''
+  if (form.crmAdfEmail !== undefined) {
+    body.crmAdfEmail = textValue(form.crmAdfEmail).toLowerCase()
+  }
 
   const payload = await apiRequest('/api/dealership/onboard-email-only', {
     method: 'POST',

@@ -1,33 +1,46 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { MessageSquare } from 'lucide-react'
+import { Check, Copy, MessageSquare } from 'lucide-react'
 import PageHeader from '../../components/layout/PageHeader'
 import Breadcrumbs from '../../components/layout/Breadcrumbs'
 import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
+import Badge from '../../components/common/Badge'
 import SearchInput from '../../components/common/SearchInput'
-import Input from '../../components/common/Input'
 import Select from '../../components/common/Select'
+import Toggle from '../../components/common/Toggle'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import EmptyState from '../../components/ui/EmptyState'
 import ConsentBadge from '../../components/leads/ConsentBadge'
+import BillboardSourceBadge from '../../components/leads/BillboardSourceBadge'
 import { useToast } from '../../hooks/useToast'
 import dealershipConversationService from '../../services/api/dealershipConversationService'
 import dealershipLeadService from '../../services/api/dealershipLeadService'
+import dealershipSalespersonService from '../../services/api/dealershipSalespersonService'
 import { tcpaBlockMessage } from '../../utils/tcpaGuard'
 
 const SEARCH_DEBOUNCE_MS = 400
 
-function senderLabel(sender) {
+function channelBadge(channel) {
+  const value = String(channel || '').toLowerCase()
+  if (value === 'sms') return { variant: 'ready', label: 'SMS' }
+  return { variant: 'pending', label: 'Email' }
+}
+
+function senderLabel(sender, channel) {
   const value = String(sender || '').toUpperCase()
-  if (value.includes('CUSTOMER')) return 'Buyer'
-  if (value === 'AI') return 'Email reply'
-  if (value === 'STAFF') return 'Staff'
+  if (value.includes('CUSTOMER') || value.includes('BUYER')) return 'Buyer'
+  if (value === 'STAFF' || value === 'HUMAN') return 'Staff'
+  if (value === 'AI') return channel === 'sms' ? 'AI text' : 'AI email'
   return sender || 'Message'
 }
 
-function threadDetail(thread) {
-  return [thread?.source, thread?.vehicle, thread?.email].filter(Boolean).join(' · ')
+function threadMeta(thread) {
+  return [thread?.vehicle, thread?.phone || thread?.email].filter(Boolean).join(' · ')
+}
+
+function isVip(thread) {
+  return Boolean(thread?.vipOnLot || thread?.onLotBadge)
 }
 
 export default function DealershipConversationsPage() {
@@ -37,66 +50,109 @@ export default function DealershipConversationsPage() {
   const [selectedId, setSelectedId] = useState(params.get('lead') || '')
   const [messages, setMessages] = useState([])
   const [selectedLead, setSelectedLead] = useState(null)
+  const [people, setPeople] = useState([])
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
+  const [takeoverBusy, setTakeoverBusy] = useState(false)
+  const [selling, setSelling] = useState(false)
+  const [reassigning, setReassigning] = useState(false)
   const [draft, setDraft] = useState('')
-  const [senderType, setSenderType] = useState('AI')
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [blockReason, setBlockReason] = useState('')
+  const [copiedNote, setCopiedNote] = useState(false)
+
+  const selectedThread = useMemo(
+    () => threads.find((thread) => String(thread.id) === String(selectedId)) || null,
+    [threads, selectedId],
+  )
+
+  const patchThread = useCallback((leadId, patch) => {
+    setThreads((rows) =>
+      rows.map((row) => (String(row.id) === String(leadId) ? { ...row, ...patch } : row)),
+    )
+  }, [])
+
+  const loadPeople = useCallback(async () => {
+    try {
+      const result = await dealershipSalespersonService.getDealershipSalespeople({
+        page: 1,
+        limit: 100,
+      })
+      setPeople(result.items)
+    } catch {
+      setPeople([])
+    }
+  }, [])
 
   const loadThreads = useCallback(async () => {
     try {
       const rows = await dealershipConversationService.getDealershipConversations(debouncedSearch)
       setThreads(rows)
       setSelectedId((current) => {
-        if (current && rows.some((row) => row.id === current)) return current
+        if (current && rows.some((row) => String(row.id) === String(current))) return current
         const fromUrl = params.get('lead')
-        if (!debouncedSearch && fromUrl && rows.some((row) => row.id === fromUrl)) return fromUrl
+        if (!debouncedSearch && fromUrl && rows.some((row) => String(row.id) === String(fromUrl))) {
+          return fromUrl
+        }
         return rows[0]?.id || ''
       })
     } catch (err) {
       setThreads([])
-      showToast(err.message || 'Unable to load conversations.', 'error')
+      showToast(err.message || 'Unable to load inbox.', 'error')
     } finally {
       setLoading(false)
     }
   }, [debouncedSearch, params, showToast])
 
-  const loadMessages = useCallback(
+  const loadThreadDetail = useCallback(
     async (leadId) => {
       if (!leadId) {
         setMessages([])
+        setSelectedLead(null)
+        setBlockReason('')
         return
       }
       try {
-        setMessages(await dealershipConversationService.getDealershipConversation(leadId))
+        const [{ messages: nextMessages, thread }, lead] = await Promise.all([
+          dealershipConversationService.getDealershipConversation(leadId),
+          dealershipLeadService.getDealershipLead(leadId).catch(() => null),
+        ])
+        setMessages(nextMessages)
+        if (thread) {
+          patchThread(leadId, {
+            ...thread,
+            copyNote: thread.copyNote || undefined,
+            humanTakeover: thread.humanTakeover,
+            sourceCode: thread.sourceCode || undefined,
+            vipOnLot: thread.vipOnLot,
+            onLotBadge: thread.onLotBadge || undefined,
+            salespersonName: thread.salespersonName || undefined,
+            salespersonId: thread.salespersonId ?? undefined,
+            channel: thread.channel || undefined,
+          })
+        }
+        if (lead) {
+          setSelectedLead(lead)
+          setBlockReason(lead.optedOut ? 'Customer opted out' : '')
+          patchThread(leadId, {
+            optedOut: lead.optedOut,
+            sourceCode: lead.sourceCode || undefined,
+            locked: lead.locked,
+            salespersonId: lead.salespersonId,
+            salespersonName: lead.salesperson !== 'Unassigned' ? lead.salesperson : undefined,
+            sold: /sold/i.test(String(lead.status || '')),
+          })
+        } else {
+          setSelectedLead(null)
+        }
       } catch (err) {
         setMessages([])
-        showToast(err.message || 'Unable to load messages.', 'error')
+        showToast(err.message || 'Unable to load thread.', 'error')
       }
     },
-    [showToast],
+    [patchThread, showToast],
   )
-
-  const loadLeadConsent = useCallback(async (leadId) => {
-    if (!leadId) {
-      setSelectedLead(null)
-      setBlockReason('')
-      return
-    }
-    try {
-      const lead = await dealershipLeadService.getDealershipLead(leadId)
-      if (lead) {
-        setSelectedLead(lead)
-        setBlockReason(lead.optedOut ? 'Customer opted out' : '')
-      } else {
-        setSelectedLead(null)
-      }
-    } catch {
-      setSelectedLead(null)
-    }
-  }, [])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS)
@@ -104,23 +160,124 @@ export default function DealershipConversationsPage() {
   }, [search])
 
   useEffect(() => {
-    const t = window.setTimeout(() => void loadThreads(), 0)
+    const t = window.setTimeout(() => {
+      void loadThreads()
+      void loadPeople()
+    }, 0)
     return () => window.clearTimeout(t)
-  }, [loadThreads])
+  }, [loadThreads, loadPeople])
 
   useEffect(() => {
     if (!selectedId) return undefined
     setDraft('')
     setBlockReason('')
-    const t = window.setTimeout(() => {
-      void loadMessages(selectedId)
-      void loadLeadConsent(selectedId)
-    }, 0)
+    setCopiedNote(false)
+    const t = window.setTimeout(() => void loadThreadDetail(selectedId), 0)
     return () => window.clearTimeout(t)
-  }, [selectedId, loadMessages, loadLeadConsent])
+  }, [selectedId, loadThreadDetail])
 
-  const optedOut = Boolean(selectedLead?.optedOut)
+  const optedOut = Boolean(selectedLead?.optedOut || selectedThread?.optedOut)
+  const humanTakeover = Boolean(selectedThread?.humanTakeover)
   const sendDisabled = sending || !draft.trim() || optedOut
+
+  const copyNote = async () => {
+    const note = String(selectedThread?.copyNote || '').trim()
+    if (!note) {
+      showToast('No copy note on this thread yet.', 'error')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(note)
+      setCopiedNote(true)
+      showToast('Copy note copied.')
+      window.setTimeout(() => setCopiedNote(false), 2000)
+    } catch {
+      showToast('Unable to copy the note.', 'error')
+    }
+  }
+
+  const toggleTakeover = async (nextValue) => {
+    if (!selectedId || takeoverBusy) return
+    setTakeoverBusy(true)
+    try {
+      const result = await dealershipConversationService.setHumanTakeover(selectedId, nextValue)
+      patchThread(selectedId, { humanTakeover: result.humanTakeover })
+      showToast(
+        result.message ||
+          (result.humanTakeover ? 'Human takeover ON — AI will not reply.' : 'Human takeover OFF — AI can reply.'),
+      )
+    } catch (err) {
+      showToast(err.message || 'Unable to update human takeover.', 'error')
+    } finally {
+      setTakeoverBusy(false)
+    }
+  }
+
+  const markSold = async () => {
+    if (!selectedId || selling) return
+    setSelling(true)
+    try {
+      const result = await dealershipLeadService.markDealershipLeadSold(selectedId)
+      patchThread(selectedId, { sold: true })
+      showToast(result.message)
+    } catch (err) {
+      showToast(err.message || 'Unable to mark sold.', 'error')
+    } finally {
+      setSelling(false)
+    }
+  }
+
+  const reassignOptions = useMemo(() => {
+    const activePeople = people.filter((person) => person.isActive !== false)
+    const options = [
+      { value: '', label: 'Dealership pool (DEALER)' },
+      ...activePeople.map((person) => ({
+        value: String(person.id),
+        label: person.repCode ? `${person.name} (${person.repCode})` : person.name,
+      })),
+    ]
+    if (
+      selectedThread?.salespersonId &&
+      !options.some((option) => String(option.value) === String(selectedThread.salespersonId))
+    ) {
+      options.push({
+        value: String(selectedThread.salespersonId),
+        label: `${selectedThread.salespersonName || 'Salesperson'}${
+          selectedThread.sourceCode ? ` (${selectedThread.sourceCode})` : ''
+        }`,
+      })
+    }
+    return options
+  }, [people, selectedThread])
+
+  const reassign = async (salespersonId) => {
+    if (!selectedId || reassigning) return
+    const nextId = salespersonId || null
+    const currentId = selectedThread?.salespersonId || null
+    if (String(nextId || '') === String(currentId || '')) return
+
+    setReassigning(true)
+    try {
+      const result = await dealershipLeadService.reassignDealershipLead(selectedId, nextId)
+      const lead = result.lead
+      patchThread(selectedId, {
+        salespersonId: lead?.salespersonId ?? nextId,
+        salespersonName:
+          lead?.salesperson && lead.salesperson !== 'Unassigned'
+            ? lead.salesperson
+            : nextId
+              ? selectedThread?.salespersonName
+              : '',
+        sourceCode: lead?.sourceCode || (nextId ? selectedThread?.sourceCode : 'DEALER'),
+        locked: lead?.locked ?? Boolean(nextId),
+      })
+      showToast(result.message)
+    } catch (err) {
+      showToast(err.message || 'Unable to reassign this lead.', 'error')
+    } finally {
+      setReassigning(false)
+    }
+  }
 
   const send = async (e) => {
     e.preventDefault()
@@ -129,11 +286,19 @@ export default function DealershipConversationsPage() {
     setBlockReason('')
     try {
       await dealershipConversationService.sendDealershipMessage(selectedId, {
-        senderType,
+        senderType: 'STAFF',
         message: draft.trim(),
       })
       setDraft('')
-      await loadMessages(selectedId)
+      if (!humanTakeover) {
+        try {
+          const result = await dealershipConversationService.setHumanTakeover(selectedId, true)
+          patchThread(selectedId, { humanTakeover: result.humanTakeover })
+        } catch {
+          // Reply already sent; takeover flag can be set manually
+        }
+      }
+      await loadThreadDetail(selectedId)
     } catch (err) {
       const blocked = tcpaBlockMessage(err)
       if (blocked) {
@@ -141,6 +306,7 @@ export default function DealershipConversationsPage() {
         showToast(blocked, 'error')
         if (/opted out/i.test(blocked)) {
           setSelectedLead((prev) => (prev ? { ...prev, optedOut: true } : prev))
+          patchThread(selectedId, { optedOut: true })
         }
       } else {
         showToast(err.message || 'Unable to send message.', 'error')
@@ -150,95 +316,203 @@ export default function DealershipConversationsPage() {
     }
   }
 
-  const selectedThread = threads.find((thread) => thread.id === selectedId)
+  const vip = isVip(selectedThread)
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
       <Breadcrumbs />
       <PageHeader
-        title="Conversations"
-        description="Email threads for leads from CarGurus, Autotrader, Craigslist, Facebook, and the website."
+        title="Inbox"
+        description="SMS and email threads in one list."
         actions={
           <SearchInput
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search name, email, car, or message"
+            placeholder="Search name, phone, email, or message"
             className="w-full sm:w-72"
           />
         }
       />
+
       {loading ? (
         <div className="flex min-h-[40vh] items-center justify-center">
-          <LoadingSpinner label="Loading conversations…" />
+          <LoadingSpinner label="Loading inbox…" />
         </div>
       ) : threads.length === 0 ? (
         <EmptyState
           icon={MessageSquare}
-          title="No conversations"
+          title="No threads"
           description={
             debouncedSearch
-              ? 'No conversations match that search.'
-              : 'Lead conversations will appear here.'
+              ? 'No threads match that search.'
+              : 'SMS and email conversations will appear here.'
           }
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
+          {/* Thread list */}
           <Card className="max-h-[70vh] overflow-y-auto p-0">
             <ul>
-              {threads.map((thread) => (
-                <li key={thread.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(thread.id)}
-                    className={`w-full border-b border-[var(--border-default)] px-3 py-3 text-left hover:bg-[var(--bg-muted)] ${
-                      selectedId === thread.id ? 'bg-[var(--brand-accent-soft)]' : ''
-                    }`}
-                  >
-                    <p className="text-sm font-medium">{thread.customerName}</p>
-                    {threadDetail(thread) ? (
-                      <p className="truncate text-xs text-[var(--text-muted)]">{threadDetail(thread)}</p>
-                    ) : null}
-                    <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">
-                      {thread.lastMessage || 'No email yet'}
-                    </p>
-                  </button>
-                </li>
-              ))}
+              {threads.map((thread) => {
+                const badge = channelBadge(thread.channel)
+                const active = String(thread.id) === String(selectedId)
+                const threadVip = isVip(thread)
+                return (
+                  <li key={thread.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(thread.id)}
+                      className={`w-full border-b border-[var(--border-default)] px-3 py-3 text-left hover:bg-[var(--bg-muted)] ${
+                        active ? 'bg-[var(--brand-accent-soft)]' : ''
+                      } ${
+                        threadVip
+                          ? 'border-l-4 border-l-orange-500 bg-orange-50/80'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-medium text-[var(--text-primary)]">
+                          {thread.customerName}
+                        </p>
+                        <Badge variant={badge.variant}>{badge.label}</Badge>
+                      </div>
+                      {threadVip ? (
+                        <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-orange-700">
+                          {thread.onLotBadge || 'VIP ON LOT'}
+                        </p>
+                      ) : null}
+                      {threadMeta(thread) ? (
+                        <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+                          {threadMeta(thread)}
+                        </p>
+                      ) : null}
+                      <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">
+                        {thread.lastMessage || 'No messages yet'}
+                      </p>
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
           </Card>
-          <Card className="flex max-h-[70vh] flex-col p-4">
-            <div className="mb-3 border-b border-[var(--border-default)] pb-2">
+
+          {/* Thread detail */}
+          <Card
+            className={`flex max-h-[70vh] flex-col p-4 ${
+              vip ? 'ring-2 ring-orange-400/70' : ''
+            }`}
+          >
+            <div className="mb-3 space-y-3 border-b border-[var(--border-default)] pb-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold">{selectedThread?.customerName || 'Thread'}</p>
-                  {threadDetail(selectedThread) ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-[var(--text-primary)]">
+                      {selectedThread?.customerName || 'Thread'}
+                    </p>
+                    {selectedThread ? (
+                      <Badge variant={channelBadge(selectedThread.channel).variant}>
+                        {channelBadge(selectedThread.channel).label}
+                      </Badge>
+                    ) : null}
+                    {selectedLead ? <ConsentBadge lead={selectedLead} /> : null}
+                  </div>
+                  {threadMeta(selectedThread) ? (
                     <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                      {threadDetail(selectedThread)}
+                      {threadMeta(selectedThread)}
                     </p>
                   ) : null}
                 </div>
-                {selectedLead ? <ConsentBadge lead={selectedLead} /> : null}
+              </div>
+
+              {vip ? (
+                <div
+                  role="status"
+                  className="rounded-[var(--radius-md)] border border-orange-400 bg-orange-50 px-3 py-2 text-sm font-semibold text-orange-800"
+                >
+                  {selectedThread?.onLotBadge || 'VIP ON LOT'} — buyer texted HERE
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" size="sm" onClick={copyNote}>
+                  {copiedNote ? <Check size={14} /> : <Copy size={14} />}
+                  {copiedNote ? 'Copied' : 'Copy Note'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={markSold}
+                  disabled={selling || selectedThread?.sold}
+                >
+                  {selling ? <LoadingSpinner size={14} /> : null}
+                  {selectedThread?.sold ? 'Sold' : 'Mark Sold'}
+                </Button>
+                <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--border-default)] px-2.5 py-1.5">
+                  <span className="text-xs font-medium text-[var(--text-secondary)]">
+                    Human Takeover
+                  </span>
+                  <Toggle
+                    checked={humanTakeover}
+                    disabled={takeoverBusy || !selectedId}
+                    onChange={toggleTakeover}
+                    aria-label="Human Takeover"
+                  />
+                  <span className="text-xs text-[var(--text-muted)]">
+                    {humanTakeover ? 'ON' : 'OFF'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[140px]">
+                  <p className="mb-1 text-xs font-medium text-[var(--text-secondary)]">Source</p>
+                  <BillboardSourceBadge
+                    lead={{
+                      sourceCode: selectedThread?.sourceCode,
+                      salesperson: selectedThread?.salespersonName,
+                      salespersonId: selectedThread?.salespersonId,
+                      locked: selectedThread?.locked,
+                      source: selectedThread?.source,
+                    }}
+                  />
+                </div>
+                <div className="min-w-[200px] flex-1">
+                  <Select
+                    label="Reassign"
+                    value={selectedThread?.salespersonId ? String(selectedThread.salespersonId) : ''}
+                    options={reassignOptions}
+                    disabled={reassigning || !selectedId}
+                    onChange={(event) => void reassign(event.target.value || null)}
+                  />
+                </div>
               </div>
             </div>
+
             <div className="flex-1 space-y-2 overflow-y-auto">
               {messages.length === 0 ? (
-                <p className="text-sm text-[var(--text-secondary)]">
-                  No email on this lead yet.
-                </p>
+                <p className="text-sm text-[var(--text-secondary)]">No messages on this thread yet.</p>
               ) : (
                 messages.map((m) => (
                   <div
                     key={m.id}
                     className={`rounded-[var(--radius-md)] px-3 py-2 text-sm ${
-                      String(m.sender).toLowerCase().includes('customer')
+                      String(m.sender).toLowerCase().includes('customer') ||
+                      String(m.sender).toLowerCase().includes('buyer')
                         ? 'ml-8 bg-[var(--bg-muted)]'
                         : 'mr-8 bg-[var(--brand-accent-soft)]'
                     }`}
                   >
-                    <p className="text-[11px] font-medium uppercase text-[var(--text-muted)]">
-                      {senderLabel(m.sender)}
-                    </p>
-                    <p className="whitespace-pre-wrap">{m.text}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[11px] font-medium uppercase text-[var(--text-muted)]">
+                        {senderLabel(m.sender, m.channel || selectedThread?.channel)}
+                      </p>
+                      {m.channel ? (
+                        <Badge variant={channelBadge(m.channel).variant}>
+                          {channelBadge(m.channel).label}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 whitespace-pre-wrap">{m.text}</p>
                     {m.timestamp ? (
                       <p className="mt-1 text-[11px] text-[var(--text-muted)]">{m.timestamp}</p>
                     ) : null}
@@ -246,6 +520,7 @@ export default function DealershipConversationsPage() {
                 ))
               )}
             </div>
+
             {(blockReason || optedOut) && (
               <div
                 role="alert"
@@ -254,28 +529,30 @@ export default function DealershipConversationsPage() {
                 {optedOut ? 'Customer opted out' : blockReason}
               </div>
             )}
-            <form
-              className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[140px_1fr_auto]"
-              onSubmit={send}
-            >
-              <Select
-                value={senderType}
-                onChange={(e) => setSenderType(e.target.value)}
-                options={['AI', 'STAFF', 'CUSTOMER']}
-                disabled={optedOut}
-              />
-              <Input
+
+            <form className="mt-3 space-y-2 border-t border-[var(--border-default)] pt-3" onSubmit={send}>
+              <textarea
                 value={draft}
                 onChange={(e) => {
                   setDraft(e.target.value)
                   if (blockReason && !optedOut) setBlockReason('')
                 }}
-                placeholder={optedOut ? 'Sending is blocked — customer opted out' : 'Write a message'}
+                rows={4}
+                placeholder={
+                  optedOut
+                    ? 'Sending is blocked — customer opted out'
+                    : humanTakeover
+                      ? 'Write a staff reply'
+                      : 'Write a reply (turns Human Takeover ON)'
+                }
                 disabled={optedOut}
+                className="input-field min-h-[110px] w-full resize-y"
               />
-              <Button type="submit" disabled={sendDisabled}>
-                {sending ? <LoadingSpinner size={16} /> : 'Send'}
-              </Button>
+              <div className="flex justify-end">
+                <Button type="submit" disabled={sendDisabled}>
+                  {sending ? <LoadingSpinner size={16} /> : 'Send'}
+                </Button>
+              </div>
             </form>
           </Card>
         </div>

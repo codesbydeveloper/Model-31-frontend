@@ -280,6 +280,11 @@ textarea {
   background: var(--status-pending-bg);
 }
 
+.badge-warn {
+  color: #c2410c;
+  background: #fff7ed;
+}
+
 .badge-error {
   color: var(--status-error);
   background: var(--status-error-bg);

@@ -5,18 +5,18 @@ import Breadcrumbs from '../../components/layout/Breadcrumbs'
 import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
 import Modal from '../../components/common/Modal'
-import DataTable from '../../components/common/DataTable'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import { useToast } from '../../hooks/useToast'
 import dealershipCrmService from '../../services/api/dealershipCrmService'
-import {
-  formatMoney,
-  getInventoryManagerInventoryPage,
-} from '../../services/api/inventoryManagerService'
 
-const CHARGE_PAGE_SIZE = 10
+const BLOCK_ICONS = {
+  inventory: Car,
+  leads: Users,
+  sold: Receipt,
+}
 
 function ColumnGroup({ label, fields }) {
+  if (!fields?.length) return null
   return (
     <div>
       <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -106,9 +106,7 @@ function CsvUploadModal({ open, title, hint, uploading, onClose, onUpload }) {
         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[var(--brand-accent)]">
           <FileSpreadsheet size={20} />
         </span>
-        <span className="mt-3 text-sm font-medium text-[var(--text-primary)]">
-          Drop the CSV here
-        </span>
+        <span className="mt-3 text-sm font-medium text-[var(--text-primary)]">Drop the CSV here</span>
         <span className="mt-1 text-xs text-[var(--text-muted)]">or choose it from this computer</span>
         <Button
           variant="secondary"
@@ -152,9 +150,7 @@ function CsvUploadModal({ open, title, hint, uploading, onClose, onUpload }) {
           </button>
         </div>
       )}
-      {error && (
-        <p className="mt-3 text-sm text-[var(--status-error)]">{error}</p>
-      )}
+      {error && <p className="mt-3 text-sm text-[var(--status-error)]">{error}</p>}
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="secondary" disabled={uploading} onClick={onClose}>
           Cancel
@@ -168,22 +164,61 @@ function CsvUploadModal({ open, title, hint, uploading, onClose, onUpload }) {
   )
 }
 
-function UploadCard({
-  icon: Icon,
-  title,
-  summary,
-  count,
-  countLabel,
-  required,
-  optional,
-  note,
-  buttonLabel,
+function RowReportCard({ title, report, onDismiss }) {
+  if (!report) return null
+  return (
+    <Card padding={false} className="overflow-hidden">
+      <div className="flex items-start justify-between gap-4 px-5 py-4 sm:px-6">
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold text-[var(--text-primary)]">{title}</h3>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">{report.message}</p>
+          {report.outreachMessage ? (
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">{report.outreachMessage}</p>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          aria-label="Dismiss upload report"
+          onClick={onDismiss}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
+        >
+          <X size={16} />
+        </button>
+      </div>
+      <div className="border-t border-[var(--border-default)] bg-[var(--bg-app)] px-5 py-4 sm:px-6">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          Row report
+        </p>
+        {report.rowReport?.length ? (
+          <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
+            {report.rowReport.map((line, index) => (
+              <li
+                key={`${index}-${line}`}
+                className="rounded-md border border-[var(--border-default)] bg-white px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+              >
+                {line}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">
+            No row warnings were reported for this upload.
+          </p>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+function HubBlockCard({
+  block,
   busy,
   sampleBusy,
   disabled,
   onUpload,
   onSample,
 }) {
+  const Icon = BLOCK_ICONS[block.id] || FileSpreadsheet
   return (
     <Card padding={false} className="overflow-hidden">
       <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -192,43 +227,42 @@ function UploadCard({
             <Icon size={20} />
           </div>
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">{title}</h2>
-            <p className="mt-1 max-w-xl text-sm text-[var(--text-secondary)]">{summary}</p>
+            <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+              {block.title}
+            </h2>
+            <p className="mt-1 max-w-xl text-sm text-[var(--text-secondary)]">{block.summary}</p>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-5 sm:justify-end">
-          <div className="min-w-[4.5rem] text-right">
-            <p className="text-2xl font-semibold leading-none tracking-tight text-[var(--text-primary)]">
-              {count}
-            </p>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">{countLabel}</p>
-          </div>
-          <Button disabled={disabled} onClick={onUpload}>
-            <Upload size={16} />
-            {busy ? 'Uploading...' : buttonLabel}
-          </Button>
-        </div>
+        <Button disabled={disabled} onClick={onUpload}>
+          <Upload size={16} />
+          {busy ? 'Uploading...' : 'Upload'}
+        </Button>
       </div>
       <div className="flex flex-col gap-4 border-t border-[var(--border-default)] bg-[var(--bg-app)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="min-w-0 flex-1">
-          {optional?.length ? (
+          {block.optionalColumns?.length ? (
             <div className="grid gap-4 sm:grid-cols-2">
-              <ColumnGroup label="Required columns" fields={required} />
-              <ColumnGroup label="Optional columns" fields={optional} />
+              <ColumnGroup label="Required columns" fields={block.requiredColumns} />
+              <ColumnGroup label="Optional columns" fields={block.optionalColumns} />
             </div>
           ) : (
-            <ColumnGroup label="Required columns" fields={required} />
+            <ColumnGroup label="Required columns" fields={block.requiredColumns} />
           )}
           <p className="mt-4 text-xs text-[var(--text-muted)]">
             CSV file. The header row must use these column names.
           </p>
-          {note ? (
-            <p className="mt-2 text-xs text-[var(--text-secondary)]">{note}</p>
+          {block.note ? (
+            <p className="mt-2 text-xs text-[var(--text-secondary)]">{block.note}</p>
           ) : null}
         </div>
-        <Button variant="secondary" className="shrink-0 self-end sm:self-center" disabled={disabled} onClick={onSample}>
+        <Button
+          variant="secondary"
+          className="shrink-0 self-end sm:self-center"
+          disabled={disabled}
+          onClick={onSample}
+        >
           <Download size={16} />
-          {sampleBusy ? 'Downloading...' : 'Sample CSV'}
+          {sampleBusy ? 'Downloading...' : 'Download sample'}
         </Button>
       </div>
     </Card>
@@ -237,320 +271,171 @@ function UploadCard({
 
 export default function DealershipCrmPage() {
   const { showToast } = useToast()
-  const [total, setTotal] = useState(0)
-  const [cars, setCars] = useState(0)
-  const [charges, setCharges] = useState([])
-  const [chargeTotal, setChargeTotal] = useState(0)
-  const [chargePage, setChargePage] = useState(1)
-  const [chargesLoading, setChargesLoading] = useState(true)
-  const [chargesError, setChargesError] = useState('')
-  const [uploading, setUploading] = useState('')
+  const [blocks, setBlocks] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [busyKey, setBusyKey] = useState('')
   const [uploadTarget, setUploadTarget] = useState('')
-  const [leadUploadReport, setLeadUploadReport] = useState(null)
+  const [reports, setReports] = useState({})
 
-  const loadCounts = useCallback(async () => {
+  const fallbackBlocks = [
+    {
+      id: 'inventory',
+      title: 'Inventory',
+      summary: 'Cars currently on the lot. Uploaded vehicles show on the Billboard.',
+      requiredColumns: ['vin', 'year', 'make', 'model', 'price'],
+      optionalColumns: ['trim', 'mileage', 'color', 'stock_number', 'image_url'],
+      note: '',
+      samplePath: '/api/dealership/crm/inventory/sample',
+      uploadPath: '/api/dealership/crm/inventory/upload',
+      sampleFilename: 'sample-inventory.csv',
+    },
+    {
+      id: 'leads',
+      title: 'Old leads',
+      summary:
+        'Past buyer list. Rows without consent are imported but not texted. Consented rows queue outreach at 2 msgs/sec, 8 AM–9 PM only.',
+      requiredColumns: ['name', 'phone', 'vehicle_interest'],
+      optionalColumns: [
+        'email',
+        'trade_in',
+        'tcpa_consent_status',
+        'consent_timestamp',
+        'consent_source',
+        'consent_ip_or_signature',
+      ],
+      note: 'No consent = imported, but no automatic text. Sample CSV includes consent columns.',
+      samplePath: '/api/dealership/crm/leads/sample',
+      uploadPath: '/api/dealership/crm/leads/upload',
+      sampleFilename: 'sample-leads.csv',
+    },
+    {
+      id: 'sold',
+      title: 'Sold',
+      summary:
+        'Cars sold that day. Removes the car from the Billboard and counts the $31 when matched.',
+      requiredColumns: ['buyer_name', 'buyer_phone', 'vin', 'sold_date'],
+      optionalColumns: [],
+      note: '',
+      samplePath: '/api/dealership/crm/sold/sample',
+      uploadPath: '/api/dealership/crm/sold/upload',
+      sampleFilename: 'sample-sold.csv',
+    },
+  ]
+
+  const loadHub = useCallback(async () => {
+    setLoading(true)
     try {
-      const [leadResult, inventoryResult] = await Promise.all([
-        dealershipCrmService.getBdcLeads({ page: 1, limit: 1 }),
-        getInventoryManagerInventoryPage({ page: 1, limit: 1 }),
-      ])
-      setTotal(leadResult.total)
-      setCars(inventoryResult.total)
+      const hubBlocks = await dealershipCrmService.getCrmHub()
+      setBlocks(hubBlocks?.length ? hubBlocks : fallbackBlocks)
     } catch (err) {
-      showToast(err.message || 'Unable to load counts.', 'error')
+      setBlocks(fallbackBlocks)
+      if (err?.status && err.status !== 404) {
+        showToast(err.message || 'Unable to load CSV Hub.', 'error')
+      }
+    } finally {
+      setLoading(false)
     }
   }, [showToast])
 
-  const loadCharges = useCallback(async () => {
-    setChargesLoading(true)
-    try {
-      const result = await dealershipCrmService.getBdcSoldCharges({
-        page: chargePage,
-        limit: CHARGE_PAGE_SIZE,
-      })
-      setCharges(result.items)
-      setChargeTotal(result.total)
-      setChargesError('')
-      if (result.items.length === 0 && chargePage > 1) {
-        setChargePage((current) => Math.max(1, current - 1))
-      }
-    } catch (err) {
-      setCharges([])
-      setChargeTotal(0)
-      setChargesError(err.message || 'Unable to load the $31 charges.')
-    } finally {
-      setChargesLoading(false)
-    }
-  }, [chargePage])
-
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadCounts()
-      void loadCharges()
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [loadCounts, loadCharges])
+    const t = window.setTimeout(() => void loadHub(), 0)
+    return () => window.clearTimeout(t)
+  }, [loadHub])
 
-  const downloadLeadsSample = async () => {
-    setUploading('leads-sample')
+  const activeBlock = blocks.find((block) => block.id === uploadTarget)
+
+  const downloadSample = async (block) => {
+    setBusyKey(`${block.id}-sample`)
     try {
-      await dealershipCrmService.downloadBdcLeadsSample()
+      await dealershipCrmService.downloadCrmSample(block.samplePath, block.sampleFilename)
       showToast('Sample CSV downloaded.')
     } catch (err) {
       showToast(err.message || 'Unable to download the sample.', 'error')
     } finally {
-      setUploading('')
+      setBusyKey('')
     }
   }
 
-  const downloadInventorySample = async () => {
-    setUploading('inventory-sample')
+  const uploadBlock = async (block, file) => {
+    if (!file || !block) return
+    setBusyKey(block.id)
     try {
-      await dealershipCrmService.downloadBdcInventorySample()
-      showToast('Sample CSV downloaded.')
-    } catch (err) {
-      showToast(err.message || 'Unable to download the sample.', 'error')
-    } finally {
-      setUploading('')
-    }
-  }
-
-  const uploadLeads = async (file) => {
-    if (!file) return
-    setUploading('leads')
-    try {
-      const result = await dealershipCrmService.uploadBdcLeads(file)
-      const message = typeof result === 'string' ? result : result.message
-      const rowReport = typeof result === 'string' ? [] : result.rowReport || []
-      showToast(message)
-      setLeadUploadReport({ message, rowReport })
+      const result = await dealershipCrmService.uploadCrmBlock(block.uploadPath, file)
+      const toastText = result.outreachMessage
+        ? `${result.message} ${result.outreachMessage}`
+        : result.message
+      showToast(toastText)
+      setReports((prev) => ({ ...prev, [block.id]: result }))
       setUploadTarget('')
-      await loadCounts()
     } catch (err) {
-      showToast(err.message || 'Unable to upload leads.', 'error')
+      showToast(err.message || `Unable to upload ${block.title}.`, 'error')
     } finally {
-      setUploading('')
-    }
-  }
-
-  const uploadInventory = async (file) => {
-    if (!file) return
-    setUploading('inventory')
-    try {
-      const message = await dealershipCrmService.uploadBdcInventory(file)
-      showToast(message)
-      setUploadTarget('')
-      await loadCounts()
-    } catch (err) {
-      showToast(err.message || 'Unable to upload inventory.', 'error')
-    } finally {
-      setUploading('')
-    }
-  }
-
-  const downloadSoldSample = async () => {
-    setUploading('sold-sample')
-    try {
-      await dealershipCrmService.downloadBdcSoldSample()
-      showToast('Sample CSV downloaded.')
-    } catch (err) {
-      showToast(err.message || 'Unable to download the sample.', 'error')
-    } finally {
-      setUploading('')
-    }
-  }
-
-  const uploadSold = async (file) => {
-    if (!file) return
-    setUploading('sold')
-    try {
-      const message = await dealershipCrmService.uploadBdcSold(file)
-      showToast(message)
-      setUploadTarget('')
-      if (chargePage !== 1) setChargePage(1)
-      else await loadCharges()
-    } catch (err) {
-      showToast(err.message || 'Unable to upload the sold file.', 'error')
-    } finally {
-      setUploading('')
+      setBusyKey('')
     }
   }
 
   const closeUpload = () => {
-    if (uploading === 'leads' || uploading === 'inventory' || uploading === 'sold') return
+    if (busyKey && !busyKey.endsWith('-sample')) return
     setUploadTarget('')
   }
+
+  // Stable order: Inventory → Old leads → Sold
+  const orderedBlocks = ['inventory', 'leads', 'sold']
+    .map((id) => blocks.find((block) => block.id === id))
+    .filter(Boolean)
+  const displayBlocks = orderedBlocks.length ? orderedBlocks : blocks
 
   return (
     <div className="mx-auto w-full max-w-6xl">
       <Breadcrumbs />
       <PageHeader
-        title="BDC Lead Manager"
-        description="Upload the leads, inventory, and sold files from the dealership’s own system. No CRM connection."
+        title="CSV Hub"
+        description="Upload Inventory, Old leads, and Sold files. Download a sample for each first."
       />
 
-      <div className="grid gap-5">
-        <UploadCard
-          icon={Users}
-          title="Leads"
-          summary="Buyer list from the dealership’s own system. New leads show on the Leads page."
-          count={total}
-          countLabel={total === 1 ? 'lead uploaded' : 'leads uploaded'}
-          required={['name', 'phone', 'vehicle_interest']}
-          optional={[
-            'email',
-            'trade_in',
-            'tcpa_consent_status',
-            'consent_timestamp',
-            'consent_source',
-            'consent_ip_or_signature',
-          ]}
-          note="Consent columns are optional: a lead without consent is imported, but automatic texts to it are blocked. consent_timestamp must be a real date, not in the future. The Sample CSV includes the consent columns."
-          buttonLabel="Upload Leads"
-          busy={uploading === 'leads'}
-          sampleBusy={uploading === 'leads-sample'}
-          disabled={Boolean(uploading)}
-          onUpload={() => setUploadTarget('leads')}
-          onSample={() => void downloadLeadsSample()}
-        />
-        {leadUploadReport ? (
-          <Card padding={false} className="overflow-hidden">
-            <div className="flex items-start justify-between gap-4 px-5 py-4 sm:px-6">
-              <div className="min-w-0">
-                <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                  Last leads upload
-                </h2>
-                <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                  {leadUploadReport.message}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Dismiss upload report"
-                onClick={() => setLeadUploadReport(null)}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="border-t border-[var(--border-default)] bg-[var(--bg-app)] px-5 py-4 sm:px-6">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Row report
-              </p>
-              {leadUploadReport.rowReport.length ? (
-                <ul className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
-                  {leadUploadReport.rowReport.map((line, index) => (
-                    <li
-                      key={`${index}-${line}`}
-                      className="rounded-md border border-[var(--border-default)] bg-white px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-                    >
-                      {line}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                  No row warnings were reported for this upload.
-                </p>
-              )}
-            </div>
-          </Card>
-        ) : null}
-        <UploadCard
-          icon={Car}
-          title="Inventory"
-          summary="Cars currently on the lot. Uploaded vehicles show on the Inventory page."
-          count={cars}
-          countLabel={cars === 1 ? 'car in stock' : 'cars in stock'}
-          required={['vin', 'year', 'make', 'model', 'price']}
-          optional={['trim', 'mileage', 'color', 'stock_number', 'image_url']}
-          buttonLabel="Upload Inventory"
-          busy={uploading === 'inventory'}
-          sampleBusy={uploading === 'inventory-sample'}
-          disabled={Boolean(uploading)}
-          onUpload={() => setUploadTarget('inventory')}
-          onSample={() => void downloadInventorySample()}
-        />
-        <UploadCard
-          icon={Receipt}
-          title="Sold file"
-          summary="Cars sold that day. A buyer phone that matches a lead the AI already talked to adds $31."
-          count={chargeTotal}
-          countLabel={chargeTotal === 1 ? '$31 charge' : '$31 charges'}
-          required={['buyer_name', 'buyer_phone', 'vin', 'sold_date']}
-          buttonLabel="Upload Sold File"
-          busy={uploading === 'sold'}
-          sampleBusy={uploading === 'sold-sample'}
-          disabled={Boolean(uploading)}
-          onUpload={() => setUploadTarget('sold')}
-          onSample={() => void downloadSoldSample()}
-        />
-      </div>
-
-      <Card className="mt-5">
-        <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">$31 charges</h2>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Matches from the sold file. This list is view only.
-        </p>
-        <div className="mt-4">
-          {chargesLoading ? (
-            <div className="flex min-h-[20vh] items-center justify-center">
-              <LoadingSpinner size={32} />
-            </div>
-          ) : chargesError ? (
-            <p className="text-sm text-[var(--status-error)]">{chargesError}</p>
-          ) : (
-            <DataTable
-              rows={charges}
-              rowKey="id"
-              page={chargePage}
-              pageSize={CHARGE_PAGE_SIZE}
-              totalItems={chargeTotal}
-              onPageChange={setChargePage}
-              showPagination={chargeTotal > CHARGE_PAGE_SIZE}
-              emptyTitle="No $31 charges yet."
-              emptyDescription="Matched sold cars will appear here after the sold file is uploaded."
-              columns={[
-                { key: 'buyerName', label: 'Buyer', className: 'text-center', cellClassName: 'text-center' },
-                { key: 'buyerPhone', label: 'Phone', className: 'text-center', cellClassName: 'text-center' },
-                { key: 'vin', label: 'VIN', className: 'text-center', cellClassName: 'text-center' },
-                { key: 'soldDate', label: 'Sold date', className: 'text-center', cellClassName: 'text-center' },
-                {
-                  key: 'amount',
-                  label: 'Amount',
-                  className: 'text-center',
-                  cellClassName: 'text-center',
-                  render: (row) => formatMoney(row.amount),
-                },
-              ]}
-            />
-          )}
+      {loading ? (
+        <div className="flex min-h-[40vh] items-center justify-center">
+          <LoadingSpinner label="Loading CSV Hub…" />
         </div>
-      </Card>
+      ) : (
+        <div className="grid gap-5">
+          {displayBlocks.map((block) => (
+            <div key={block.id} className="grid gap-3">
+              <HubBlockCard
+                block={block}
+                busy={busyKey === block.id}
+                sampleBusy={busyKey === `${block.id}-sample`}
+                disabled={Boolean(busyKey)}
+                onUpload={() => setUploadTarget(block.id)}
+                onSample={() => void downloadSample(block)}
+              />
+              <RowReportCard
+                title={`Last ${block.title} upload`}
+                report={reports[block.id]}
+                onDismiss={() =>
+                  setReports((prev) => {
+                    const next = { ...prev }
+                    delete next[block.id]
+                    return next
+                  })
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
 
       <CsvUploadModal
-        open={uploadTarget === 'leads'}
-        title="Upload Leads"
-        hint="Drop the leads CSV here, or choose the file from this computer. It is sent when you click Upload. Leads without consent are imported, but automatic texts to them are blocked."
-        uploading={uploading === 'leads'}
+        open={Boolean(activeBlock)}
+        title={activeBlock ? `Upload ${activeBlock.title}` : 'Upload CSV'}
+        hint={
+          activeBlock?.id === 'leads'
+            ? 'Drop the old-leads CSV here. Rows without consent are imported but not texted. Consented rows queue outreach at 2 msgs/sec (8 AM–9 PM).'
+            : 'Drop the CSV here, or choose the file from this computer. It is sent when you click Upload.'
+        }
+        uploading={Boolean(activeBlock && busyKey === activeBlock.id)}
         onClose={closeUpload}
-        onUpload={(file) => void uploadLeads(file)}
-      />
-      <CsvUploadModal
-        open={uploadTarget === 'inventory'}
-        title="Upload Inventory"
-        hint="Drop the inventory CSV here, or choose the file from this computer. It is sent when you click Upload."
-        uploading={uploading === 'inventory'}
-        onClose={closeUpload}
-        onUpload={(file) => void uploadInventory(file)}
-      />
-      <CsvUploadModal
-        open={uploadTarget === 'sold'}
-        title="Upload Sold File"
-        hint="Drop the sold CSV here, or choose the file from this computer. It is sent when you click Upload."
-        uploading={uploading === 'sold'}
-        onClose={closeUpload}
-        onUpload={(file) => void uploadSold(file)}
+        onUpload={(file) => void uploadBlock(activeBlock, file)}
       />
     </div>
   )

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useNavigate } from 'react-router-dom'
 import Sidebar from '../components/layout/Sidebar'
 import TopHeader from '../components/layout/TopHeader'
 import SalespersonBottomNav from '../components/layout/SalespersonBottomNav'
+import Button from '../components/common/Button'
 import { SIDEBAR_COLLAPSED_KEY } from '../routes/navigation'
 import { useAuth } from '../hooks/useAuth'
 import { ROLES } from '../data/roles'
@@ -16,10 +17,16 @@ function readCollapsedPreference() {
 }
 
 export default function MainLayout() {
-  const { user } = useAuth()
+  const { user, isRooftopView, exitRooftopView } = useAuth()
+  const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(readCollapsedPreference)
   const isSalesperson = user?.role === ROLES.SALESPERSON
+
+  const leaveRooftop = () => {
+    const result = exitRooftopView()
+    navigate(result?.redirectTo || '/super-admin/billing', { replace: true })
+  }
 
   useEffect(() => {
     try {
@@ -72,6 +79,16 @@ export default function MainLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader onMenuClick={() => setSidebarOpen(true)} />
+        {isRooftopView ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-orange-300 bg-orange-50 px-4 py-2.5 sm:px-6 lg:px-8">
+            <p className="text-sm font-medium text-orange-900">
+              Viewing rooftop: {user?.dealership || 'Dealership'} (Super Admin)
+            </p>
+            <Button size="sm" variant="secondary" onClick={leaveRooftop}>
+              Exit rooftop
+            </Button>
+          </div>
+        ) : null}
         <main
           className={`flex-1 overflow-x-hidden px-4 py-5 sm:px-6 sm:py-6 lg:px-8 ${
             isSalesperson ? 'pb-24 md:pb-6' : ''

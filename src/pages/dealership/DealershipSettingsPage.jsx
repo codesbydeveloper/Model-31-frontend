@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Check, Copy, Eye, EyeOff } from 'lucide-react'
 import PageHeader from '../../components/layout/PageHeader'
 import Breadcrumbs from '../../components/layout/Breadcrumbs'
@@ -21,319 +20,119 @@ const PROVIDERS = [
   { value: 'Bandwidth', label: 'Bandwidth' },
 ]
 
-const TIMEZONES = [
-  { value: 'America/New_York', label: 'Eastern — New York' },
-  { value: 'America/Toronto', label: 'Eastern — Toronto' },
-  { value: 'America/Chicago', label: 'Central — Chicago' },
-  { value: 'America/Winnipeg', label: 'Central — Winnipeg' },
-  { value: 'America/Denver', label: 'Mountain — Denver' },
-  { value: 'America/Edmonton', label: 'Mountain — Edmonton' },
-  { value: 'America/Phoenix', label: 'Arizona' },
-  { value: 'America/Los_Angeles', label: 'Pacific — Los Angeles' },
-  { value: 'America/Vancouver', label: 'Pacific — Vancouver' },
-  { value: 'America/Halifax', label: 'Atlantic — Halifax' },
-  { value: 'America/St_Johns', label: 'Newfoundland' },
-  { value: 'America/Anchorage', label: 'Alaska' },
-  { value: 'Pacific/Honolulu', label: 'Hawaii' },
-  { value: 'Asia/Kolkata', label: 'India — Kolkata' },
-]
-
 const PROFILE_PROVIDERS = new Set(['Sinch', 'Bandwidth'])
 
-const EMPTY_SMS = {
+const EMPTY_FORM = {
   providerType: 'Twilio',
   accountSid: '',
   authToken: '',
   phoneNumber: '',
+  carrierProfileId: '',
   managerMobile: '',
   managerEmail: '',
-  timezone: 'America/New_York',
-  carrierProfileId: '',
+  crmAdfEmail: '',
   legalName: '',
+  intakeEmail: '',
+  dailyCrmFeedEmail: '',
+  firstMessagePreview: '',
   smsA2pStatus: 'none',
   hasAuthToken: false,
   connected: false,
 }
 
-const EMPTY_EMAIL = {
-  dealershipName: '',
+const EMPTY_QUICK_START = {
+  name: '',
   managerMobile: '',
   managerEmail: '',
-  crmAdfEmail: '',
 }
 
 function needsProfileId(providerType) {
   return PROFILE_PROVIDERS.has(providerType)
 }
 
-function validateSms(form) {
-  const errors = {}
-  if (!form.providerType) errors.providerType = 'Choose the text company.'
-  if (!form.accountSid.trim()) errors.accountSid = 'Enter the account key from the text company.'
-  if (!form.authToken.trim() && !form.hasAuthToken) {
-    errors.authToken = 'Enter the secret key from the text company.'
-  }
-  const phone = form.phoneNumber.replace(/\s/g, '')
-  if (!phone) {
-    errors.phoneNumber = 'Enter the phone number customers will text.'
-  } else if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
-    errors.phoneNumber = 'Start with + and the country code, like +13051112222.'
-  }
-  const managerMobile = form.managerMobile.replace(/\s/g, '')
-  if (!managerMobile) {
-    errors.managerMobile = 'Enter the manager’s personal cell phone.'
-  } else if (!/^\+[1-9]\d{7,14}$/.test(managerMobile)) {
-    errors.managerMobile = 'Start with + and the country code, like +13059998888.'
-  }
-  const managerEmail = String(form.managerEmail || '').trim()
-  if (!managerEmail) {
-    errors.managerEmail = 'Enter the manager’s email.'
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(managerEmail)) {
-    errors.managerEmail = 'Enter a valid email, like manager@miamimotors.com.'
-  }
-  if (!form.timezone) errors.timezone = 'Choose the dealership timezone.'
-  if (needsProfileId(form.providerType) && !form.carrierProfileId.trim()) {
-    errors.carrierProfileId = 'Sinch and Bandwidth need this extra ID.'
-  }
-  return errors
+function isValidPhone(value) {
+  return /^\+[1-9]\d{7,14}$/.test(String(value || '').replace(/\s/g, ''))
 }
 
-function validateEmailOnly(form) {
-  const errors = {}
-  const name = String(form.dealershipName || '').trim()
-  if (!name) errors.dealershipName = 'Enter the dealership name.'
-  else if (name.length > 191) errors.dealershipName = 'Dealership name is too long.'
-
-  const managerMobile = String(form.managerMobile || '').replace(/\s/g, '')
-  if (!managerMobile) {
-    errors.managerMobile = 'Enter the manager’s personal cell phone.'
-  } else if (!/^\+[1-9]\d{7,14}$/.test(managerMobile)) {
-    errors.managerMobile = 'Start with + and the country code, like +13059998888.'
-  }
-
-  const managerEmail = String(form.managerEmail || '').trim()
-  if (!managerEmail) {
-    errors.managerEmail = 'Enter the manager’s email.'
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(managerEmail)) {
-    errors.managerEmail = 'Enter a valid email, like manager@miamimotors.com.'
-  }
-
-  const crmAdfEmail = String(form.crmAdfEmail || '').trim()
-  if (crmAdfEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(crmAdfEmail)) {
-    errors.crmAdfEmail = 'Enter a valid CRM email, or leave this blank.'
-  }
-  return errors
+function isValidEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim())
 }
 
-function formatSyncedAt(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
+/** A2P colors: 🟧 none · 🟩 registered · 🟨 pending · 🟥 failed */
+function a2pBadgeFor(status) {
+  const value = String(status || 'none').toLowerCase()
+  if (value === 'registered' || value === 'approved' || value === 'active') {
+    return { variant: 'ready', label: 'Registered', swatch: '🟩' }
+  }
+  if (value === 'pending' || value === 'in_review' || value === 'submitted') {
+    return { variant: 'pending', label: 'Pending', swatch: '🟨' }
+  }
+  if (value === 'failed' || value === 'rejected' || value === 'error') {
+    return { variant: 'error', label: 'Failed', swatch: '🟥' }
+  }
+  return { variant: 'warn', label: 'Not registered', swatch: '🟧' }
 }
 
-function TextAccountForm({
-  sms,
-  smsErrors,
-  showSecret,
-  onToggleSecret,
-  savingSms,
-  onChange,
-  onSave,
-  title,
-  hint,
-}) {
-  const profileNeeded = needsProfileId(sms.providerType)
-
-  return (
-    <div className="grid gap-4">
-      {title && <h3 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h3>}
-      {hint && <p className="text-sm text-[var(--text-secondary)]">{hint}</p>}
-      <Select
-        label="Text company"
-        name="providerType"
-        value={sms.providerType}
-        error={smsErrors.providerType}
-        options={PROVIDERS}
-        onChange={(event) => onChange({ providerType: event.target.value })}
-      />
-      <Input
-        label="Account key"
-        name="accountSid"
-        value={sms.accountSid}
-        error={smsErrors.accountSid}
-        placeholder="The account ID from the text company"
-        autoComplete="off"
-        onChange={(event) => onChange({ accountSid: event.target.value })}
-      />
-      <div>
-        <Input
-          label="Secret key"
-          name="authToken"
-          type={showSecret ? 'text' : 'password'}
-          value={sms.authToken}
-          error={smsErrors.authToken}
-          placeholder={sms.hasAuthToken ? 'Leave blank to keep the saved secret' : 'The secret key from the text company'}
-          autoComplete="new-password"
-          onChange={(event) => onChange({ authToken: event.target.value })}
-        />
-        <button
-          type="button"
-          className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--brand-accent)] hover:underline"
-          onClick={onToggleSecret}
-        >
-          {showSecret ? <EyeOff size={14} /> : <Eye size={14} />}
-          {showSecret ? 'Hide secret key' : 'Show secret key'}
-        </button>
-      </div>
-      {profileNeeded && (
-        <Input
-          label="Extra ID"
-          name="carrierProfileId"
-          value={sms.carrierProfileId}
-          error={smsErrors.carrierProfileId}
-          placeholder={sms.providerType === 'Sinch' ? 'Sinch service plan ID' : 'Bandwidth application ID'}
-          autoComplete="off"
-          onChange={(event) => onChange({ carrierProfileId: event.target.value })}
-        />
-      )}
-      <Input
-        label="Phone number customers text"
-        name="phoneNumber"
-        value={sms.phoneNumber}
-        error={smsErrors.phoneNumber}
-        placeholder="+13051112222"
-        autoComplete="off"
-        onChange={(event) => onChange({ phoneNumber: event.target.value })}
-      />
-      <div>
-        <Input
-          label="Manager’s mobile"
-          name="managerMobile"
-          value={sms.managerMobile}
-          error={smsErrors.managerMobile}
-          placeholder="+13059998888"
-          autoComplete="off"
-          onChange={(event) => onChange({ managerMobile: event.target.value })}
-        />
-        <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-          Enter the BDC Manager or Sales Manager’s personal cell phone (do not enter a dealership landline).
-        </p>
-      </div>
-      <div>
-        <Input
-          label="Manager’s email"
-          name="managerEmail"
-          type="email"
-          value={sms.managerEmail}
-          error={smsErrors.managerEmail}
-          placeholder="manager@miamimotors.com"
-          autoComplete="off"
-          onChange={(event) => onChange({ managerEmail: event.target.value })}
-        />
-        <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-          Deal sheets are emailed here when a buyer arrives or an appointment is booked.
-        </p>
-      </div>
-      <Select
-        label="Dealership timezone"
-        name="timezone"
-        value={sms.timezone}
-        error={smsErrors.timezone}
-        options={TIMEZONES}
-        onChange={(event) => onChange({ timezone: event.target.value })}
-      />
-      <p className="text-xs text-[var(--text-secondary)]">
-        Texts that arrive at night are answered at 8 AM in this timezone. If a customer texts STOP, they are not texted again.
-      </p>
-      <div className="flex justify-end">
-        <Button onClick={onSave} disabled={savingSms}>
-          {savingSms ? <LoadingSpinner size={16} /> : 'Save text account'}
-        </Button>
-      </div>
-    </div>
-  )
+function defaultFirstPreview(legalName) {
+  const name = String(legalName || '').trim() || 'BMW of Miami LLC'
+  return `Hi John, this is ${name}. Your Accord is still available. Reply STOP to opt out.`
 }
 
 export default function DealershipSettingsPage() {
   const { user } = useAuth()
   const { showToast } = useToast()
-  const [sms, setSms] = useState(EMPTY_SMS)
-  const [smsErrors, setSmsErrors] = useState({})
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [errors, setErrors] = useState({})
+  const [quickStart, setQuickStart] = useState(EMPTY_QUICK_START)
+  const [quickErrors, setQuickErrors] = useState({})
   const [showSecret, setShowSecret] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [savingSms, setSavingSms] = useState(false)
-  const [emailAi, setEmailAi] = useState(null)
-  const [textChoice, setTextChoice] = useState(null)
-  const [emailForm, setEmailForm] = useState(EMPTY_EMAIL)
-  const [emailErrors, setEmailErrors] = useState({})
-  const [activating, setActivating] = useState(false)
+  const [savingCarrier, setSavingCarrier] = useState(false)
+  const [savingContact, setSavingContact] = useState(false)
   const [savingLegal, setSavingLegal] = useState(false)
-  const [legalError, setLegalError] = useState('')
-  const [savingCrm, setSavingCrm] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [activating, setActivating] = useState(false)
+  const [copiedIntake, setCopiedIntake] = useState(false)
+  const [copiedFeed, setCopiedFeed] = useState(false)
+
+  const applyAccount = useCallback((account, dealershipName = '') => {
+    if (!account) {
+      setForm(EMPTY_FORM)
+      setQuickStart({ name: dealershipName, managerMobile: '', managerEmail: '' })
+      return
+    }
+    setForm({
+      ...EMPTY_FORM,
+      ...account,
+      authToken: '',
+    })
+    setQuickStart({
+      name: dealershipName,
+      managerMobile: account.managerMobile || '',
+      managerEmail: account.managerEmail || '',
+    })
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
-    const [smsResult, emailResult] = await Promise.allSettled([
-      dealershipSettingsService.getDealershipSmsAccount(),
-      dealershipSettingsService.getEmailAi(),
-    ])
-
-    let loadedSms = null
-    if (smsResult.status === 'fulfilled' && smsResult.value) {
-      loadedSms = smsResult.value
-      const hideDetails = Boolean(loadedSms.connected)
-      setSms({
-        ...EMPTY_SMS,
-        ...loadedSms,
-        authToken: '',
-        accountSid: hideDetails ? '' : loadedSms.accountSid,
-        phoneNumber: hideDetails ? '' : loadedSms.phoneNumber,
-        carrierProfileId: hideDetails ? '' : loadedSms.carrierProfileId || '',
-      })
-    } else if (smsResult.status === 'rejected') {
-      showToast(smsResult.reason?.message || 'Unable to load text message settings.', 'error')
+    try {
+      const account = await dealershipSettingsService.getDealershipSmsAccount()
+      applyAccount(account, user?.dealership || '')
+    } catch (err) {
+      showToast(err?.message || 'Unable to load settings.', 'error')
+      applyAccount(null, user?.dealership || '')
+    } finally {
+      setLoading(false)
     }
-
-    if (emailResult.status === 'fulfilled' && emailResult.value) {
-      const loadedEmail = emailResult.value
-      setEmailAi(loadedEmail)
-      setEmailForm({
-        dealershipName: loadedEmail.dealershipName || user?.dealership || '',
-        managerMobile: loadedEmail.managerMobile || loadedSms?.managerMobile || '',
-        managerEmail: loadedEmail.managerEmail || loadedSms?.managerEmail || '',
-        crmAdfEmail: loadedEmail.crmAdfEmail || '',
-      })
-    } else {
-      if (emailResult.status === 'rejected') {
-        showToast(emailResult.reason?.message || 'Unable to load Email AI.', 'error')
-      }
-      setEmailForm({
-        dealershipName: user?.dealership || '',
-        managerMobile: loadedSms?.managerMobile || '',
-        managerEmail: loadedSms?.managerEmail || '',
-        crmAdfEmail: '',
-      })
-    }
-
-    setLoading(false)
-  }, [showToast, user?.dealership])
+  }, [applyAccount, showToast, user?.dealership])
 
   useEffect(() => {
     const t = window.setTimeout(() => void load(), 0)
     return () => window.clearTimeout(t)
   }, [load])
 
-  const updateSms = (patch) => {
-    setSms((prev) => ({ ...prev, ...patch }))
-    setSmsErrors((prev) => {
+  const patchForm = (patch) => {
+    setForm((prev) => ({ ...prev, ...patch }))
+    setErrors((prev) => {
       const next = { ...prev }
       Object.keys(patch).forEach((key) => {
         delete next[key]
@@ -342,65 +141,132 @@ export default function DealershipSettingsPage() {
     })
   }
 
-  const saveSms = async () => {
-    const errors = validateSms(sms)
-    setSmsErrors(errors)
-    if (Object.keys(errors).length > 0) return
-
-    setSavingSms(true)
-    try {
-      const saved = await dealershipSettingsService.updateDealershipSmsAccount({
-        ...sms,
-        phoneNumber: sms.phoneNumber.replace(/\s/g, ''),
-        managerMobile: sms.managerMobile.replace(/\s/g, ''),
-        managerEmail: String(sms.managerEmail || '').trim(),
-        carrierProfileId: needsProfileId(sms.providerType) ? sms.carrierProfileId : '',
+  const patchQuick = (patch) => {
+    setQuickStart((prev) => ({ ...prev, ...patch }))
+    setQuickErrors((prev) => {
+      const next = { ...prev }
+      Object.keys(patch).forEach((key) => {
+        delete next[key]
       })
-      setSms({
-        ...EMPTY_SMS,
-        providerType: saved.providerType || sms.providerType,
-        timezone: saved.timezone || sms.timezone,
-        legalName: saved.legalName || sms.legalName,
-        smsA2pStatus: saved.smsA2pStatus || sms.smsA2pStatus,
-        managerMobile: saved.managerMobile || sms.managerMobile.replace(/\s/g, ''),
-        managerEmail: saved.managerEmail || String(sms.managerEmail || '').trim(),
+      return next
+    })
+  }
+
+  const saveCarrier = async () => {
+    const nextErrors = {}
+    if (!form.providerType) nextErrors.providerType = 'Choose the text company.'
+    if (!form.accountSid.trim() && !form.hasAuthToken) {
+      nextErrors.accountSid = 'Enter the account key from the text company.'
+    }
+    if (!form.authToken.trim() && !form.hasAuthToken) {
+      nextErrors.authToken = 'Enter the secret key from the text company.'
+    }
+    const phone = form.phoneNumber.replace(/\s/g, '')
+    if (!phone) nextErrors.phoneNumber = 'Enter the phone number customers will text.'
+    else if (!isValidPhone(phone)) {
+      nextErrors.phoneNumber = 'Start with + and the country code, like +13051112222.'
+    }
+    if (needsProfileId(form.providerType) && !form.carrierProfileId.trim() && !form.hasAuthToken) {
+      nextErrors.carrierProfileId = 'Sinch and Bandwidth need this extra ID.'
+    }
+    setErrors((prev) => ({ ...prev, ...nextErrors }))
+    if (Object.keys(nextErrors).length > 0) return
+
+    setSavingCarrier(true)
+    try {
+      const body = {
+        providerType: form.providerType,
+        phoneNumber: phone,
+      }
+      if (form.accountSid.trim()) body.accountSid = form.accountSid.trim()
+      if (form.authToken.trim()) body.authToken = form.authToken.trim()
+      if (needsProfileId(form.providerType)) {
+        body.carrierProfileId = form.carrierProfileId.trim()
+      } else {
+        body.carrierProfileId = ''
+      }
+
+      const saved = await dealershipSettingsService.updateDealershipSmsAccount(body)
+      setForm((prev) => ({
+        ...prev,
+        ...saved,
+        authToken: '',
         hasAuthToken: true,
         connected: true,
-        authToken: '',
-        accountSid: '',
-        phoneNumber: '',
-        carrierProfileId: '',
-      })
+      }))
       setShowSecret(false)
-      showToast('Text message account saved.')
+      showToast('Carrier settings saved.')
     } catch (err) {
-      showToast(
-        err.message || 'Unable to save the text message account. The server API is not ready yet.',
-        'error',
-      )
+      showToast(err.message || 'Unable to save carrier settings.', 'error')
     } finally {
-      setSavingSms(false)
+      setSavingCarrier(false)
+    }
+  }
+
+  const saveContact = async () => {
+    const nextErrors = {}
+    const managerMobile = form.managerMobile.replace(/\s/g, '')
+    if (!managerMobile) nextErrors.managerMobile = 'Enter the manager’s personal cell phone.'
+    else if (!isValidPhone(managerMobile)) {
+      nextErrors.managerMobile = 'Start with + and the country code, like +13059998888.'
+    }
+
+    const managerEmail = String(form.managerEmail || '').trim()
+    if (managerEmail && !isValidEmail(managerEmail)) {
+      nextErrors.managerEmail = 'Enter a valid email, or leave this blank.'
+    }
+
+    const crmAdfEmail = String(form.crmAdfEmail || '').trim()
+    if (crmAdfEmail && !isValidEmail(crmAdfEmail)) {
+      nextErrors.crmAdfEmail = 'Enter a valid CRM email, or leave this blank.'
+    }
+
+    setErrors((prev) => ({ ...prev, ...nextErrors }))
+    if (Object.keys(nextErrors).length > 0) return
+
+    setSavingContact(true)
+    try {
+      // Partial PUT — no carrier keys required
+      const saved = await dealershipSettingsService.updateDealershipSmsAccount({
+        managerMobile,
+        managerEmail,
+        crmAdfEmail,
+      })
+      setForm((prev) => ({
+        ...prev,
+        managerMobile: saved.managerMobile || managerMobile,
+        managerEmail: saved.managerEmail ?? managerEmail,
+        crmAdfEmail: saved.crmAdfEmail ?? crmAdfEmail,
+        intakeEmail: saved.intakeEmail || prev.intakeEmail,
+        dailyCrmFeedEmail: saved.dailyCrmFeedEmail || prev.dailyCrmFeedEmail,
+      }))
+      showToast('Manager and CRM settings saved.')
+    } catch (err) {
+      showToast(err.message || 'Unable to save manager settings.', 'error')
+    } finally {
+      setSavingContact(false)
     }
   }
 
   const saveLegalName = async () => {
-    const legalName = String(sms.legalName || '').trim()
+    const legalName = String(form.legalName || '').trim()
     if (!legalName) {
-      setLegalError('Enter the legal dealership name.')
+      setErrors((prev) => ({ ...prev, legalName: 'Enter the legal dealership name.' }))
       return
     }
     if (legalName.length > 191) {
-      setLegalError('Legal dealership name is too long.')
+      setErrors((prev) => ({ ...prev, legalName: 'Legal dealership name is too long.' }))
       return
     }
-    setLegalError('')
+
     setSavingLegal(true)
     try {
-      const saved = await dealershipSettingsService.updateDealershipLegalName(legalName)
-      setSms((prev) => ({
+      const saved = await dealershipSettingsService.updateDealershipSmsAccount({ legalName })
+      setForm((prev) => ({
         ...prev,
         legalName: saved.legalName || legalName,
         smsA2pStatus: saved.smsA2pStatus || prev.smsA2pStatus,
+        firstMessagePreview: saved.firstMessagePreview || prev.firstMessagePreview,
       }))
       showToast('Legal dealership name saved.')
     } catch (err) {
@@ -410,333 +276,263 @@ export default function DealershipSettingsPage() {
     }
   }
 
-  const updateEmail = (patch) => {
-    setEmailForm((prev) => ({ ...prev, ...patch }))
-    setEmailErrors((prev) => {
-      const next = { ...prev }
-      Object.keys(patch).forEach((key) => {
-        delete next[key]
-      })
-      return next
-    })
-  }
+  const runQuickStart = async () => {
+    const nextErrors = {}
+    const name = String(quickStart.name || '').trim()
+    if (!name) nextErrors.name = 'Enter the dealership name.'
+    else if (name.length > 191) nextErrors.name = 'Dealership name is too long.'
 
-  const activateEmail = async () => {
-    const errors = validateEmailOnly(emailForm)
-    setEmailErrors(errors)
-    if (Object.keys(errors).length > 0) return
+    const managerMobile = String(quickStart.managerMobile || '').replace(/\s/g, '')
+    if (!managerMobile) nextErrors.managerMobile = 'Enter the manager’s personal cell phone.'
+    else if (!isValidPhone(managerMobile)) {
+      nextErrors.managerMobile = 'Start with + and the country code, like +13059998888.'
+    }
+
+    const managerEmail = String(quickStart.managerEmail || '').trim()
+    if (!managerEmail) nextErrors.managerEmail = 'Enter the manager’s email.'
+    else if (!isValidEmail(managerEmail)) {
+      nextErrors.managerEmail = 'Enter a valid email, like manager@miamimotors.com.'
+    }
+
+    setQuickErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) return
 
     setActivating(true)
     try {
-      const saved = await dealershipSettingsService.onboardEmailOnly(emailForm)
-      setEmailAi(saved)
-      setEmailForm((prev) => ({
-        ...prev,
-        dealershipName: saved.dealershipName || prev.dealershipName,
-        managerMobile: saved.managerMobile || prev.managerMobile,
-        managerEmail: saved.managerEmail || prev.managerEmail,
-        crmAdfEmail: saved.crmAdfEmail || '',
-      }))
-      setCopied(false)
-      showToast(saved.message || 'Email AI is on. Copy the address below.')
+      const created = await dealershipSettingsService.onboardEmailOnly({
+        name,
+        managerMobile,
+        managerEmail,
+      })
+      showToast(created.message || 'Intake email created.')
+      await load()
     } catch (err) {
-      showToast(err.message || 'Unable to activate Email AI.', 'error')
+      showToast(err.message || 'Unable to create the intake email.', 'error')
     } finally {
       setActivating(false)
     }
   }
 
-  const saveCrmAdfEmail = async () => {
-    const crmAdfEmail = String(emailForm.crmAdfEmail || '').trim()
-    if (crmAdfEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(crmAdfEmail)) {
-      setEmailErrors((prev) => ({
-        ...prev,
-        crmAdfEmail: 'Enter a valid CRM email, or leave this blank.',
-      }))
-      return
-    }
-
-    setSavingCrm(true)
+  const copyText = async (value, kind) => {
+    if (!value) return
     try {
-      const saved = await dealershipSettingsService.onboardEmailOnly({
-        dealershipName: emailForm.dealershipName || emailAi?.dealershipName || user?.dealership || '',
-        managerMobile: emailForm.managerMobile || emailAi?.managerMobile || '',
-        managerEmail: emailForm.managerEmail || emailAi?.managerEmail || '',
-        crmAdfEmail,
-      })
-      setEmailAi(saved)
-      setEmailForm((prev) => ({ ...prev, crmAdfEmail: saved.crmAdfEmail || '' }))
-      showToast(
-        saved.crmAdfEmail
-          ? 'CRM email saved. Notes go there when an appointment is booked or a buyer arrives.'
-          : 'CRM email cleared. No ADF notes will be emailed.',
-      )
-    } catch (err) {
-      showToast(err.message || 'Unable to save the CRM email.', 'error')
-    } finally {
-      setSavingCrm(false)
-    }
-  }
-
-  const copyAddress = async () => {
-    const address = emailAi?.inboundEmail
-    if (!address) return
-    try {
-      await navigator.clipboard.writeText(address)
-      setCopied(true)
-      showToast('Address copied.')
-      window.setTimeout(() => setCopied(false), 2000)
+      await navigator.clipboard.writeText(value)
+      if (kind === 'intake') {
+        setCopiedIntake(true)
+        window.setTimeout(() => setCopiedIntake(false), 2000)
+      } else {
+        setCopiedFeed(true)
+        window.setTimeout(() => setCopiedFeed(false), 2000)
+      }
+      showToast('Copied.')
     } catch {
-      showToast('Unable to copy the address.', 'error')
+      showToast('Unable to copy.', 'error')
     }
   }
 
-  const emailLive = Boolean(emailAi?.inboundEmail) && emailAi?.planType === 'email_only'
-  const planFull = emailAi?.planType === 'full'
-  const textConnected = Boolean(sms.connected || sms.hasAuthToken)
-  const showChoice = !loading && !emailLive && !planFull && !textConnected
-  const showSmsForm = !loading && (planFull || textConnected || textChoice === 'yes' || emailLive)
-  const showEmailForm = showChoice && textChoice === 'no'
-  const syncedAt = formatSyncedAt(emailAi?.lastSyncedAt)
-  const headerBadge = emailLive
-    ? { variant: 'ready', label: 'Connected & Live' }
-    : textConnected
-      ? { variant: 'ready', label: 'Connected' }
-      : { variant: 'pending', label: 'Not connected' }
-  const a2pStatus = String(sms.smsA2pStatus || 'none').toLowerCase()
-  const a2pBadge =
-    a2pStatus === 'registered'
-      ? { variant: 'ready', label: 'Registered' }
-      : a2pStatus === 'pending'
-        ? { variant: 'pending', label: 'Pending' }
-        : { variant: 'error', label: 'Not registered' }
-  const previewName = String(sms.legalName || '').trim() || 'BMW of Miami LLC'
-  const firstMessagePreview = `Hi John, this is ${previewName}. Your Accord is still available. Reply STOP to opt out.`
+  const a2pBadge = a2pBadgeFor(form.smsA2pStatus)
+  const preview = form.firstMessagePreview || defaultFirstPreview(form.legalName)
+  const profileNeeded = needsProfileId(form.providerType)
 
   return (
     <div className="mx-auto w-full max-w-3xl">
       <Breadcrumbs />
       <PageHeader
-        title="Dealership Settings"
-        description={`Configuration for ${user?.dealership || 'this dealership'}.`}
+        title="Settings"
+        description={`Dealership setup for ${user?.dealership || 'this store'}.`}
       />
-      <Card id="text-messages" className="space-y-4">
-        <div>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">Text messages</h2>
-            {!loading && <Badge variant={headerBadge.variant}>{headerBadge.label}</Badge>}
-          </div>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            {emailLive
-              ? 'Lead sites and the nightly CRM files send mail to this address. Texting stays off until Twilio is added on this same store.'
-              : 'Connect the text account this dealership already has. Customers text that number, and Model 31 replies with this account. The dealership keeps its own text bill and registration.'}
-          </p>
-        </div>
 
-        {loading ? (
-          <div className="flex justify-center py-10">
-            <LoadingSpinner size={24} />
-          </div>
-        ) : (
-          <div className="grid gap-4">
-            {emailLive && (
-              <div className="grid gap-3 rounded-lg border border-[var(--border-default)] p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={syncedAt ? 'ready' : 'pending'}>
-                    {syncedAt ? `Auto-Sync Active • Last synced ${syncedAt}` : 'Waiting for first feed'}
-                  </Badge>
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-[var(--text-primary)]">Email address</p>
-                  <p className="mt-1 break-all font-mono text-sm text-[var(--text-primary)]">{emailAi.inboundEmail}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" onClick={copyAddress}>
-                    {copied ? <Check size={16} /> : <Copy size={16} />}
-                    {copied ? 'Copied' : 'Copy'}
-                  </Button>
-                  <Link to="/dealership/crm" className="btn btn-secondary no-underline">
-                    Upload CSV
-                  </Link>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Put this address on CarGurus, Craigslist, Facebook, and the nightly CRM feed. The upload buttons stay as the backup until that feed arrives.
+      {loading ? (
+        <Card className="flex justify-center py-12">
+          <LoadingSpinner size={24} />
+        </Card>
+      ) : (
+        <div className="grid gap-6">
+          {/* Carrier */}
+          <Card className="space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">Carrier &amp; phone</h2>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                  Carrier, customer phone number, and API keys for this rooftop.
                 </p>
-                <div>
-                  <Input
-                    label="CRM email (optional)"
-                    name="liveCrmAdfEmail"
-                    type="email"
-                    value={emailForm.crmAdfEmail}
-                    error={emailErrors.crmAdfEmail}
-                    placeholder="leads@yourcrm.com"
-                    autoComplete="off"
-                    onChange={(event) => updateEmail({ crmAdfEmail: event.target.value })}
-                  />
-                  <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                    Only used when an appointment is booked or a buyer arrives. Leave blank to skip CRM notes.
-                  </p>
-                  <div className="mt-3 flex justify-end">
-                    <Button variant="secondary" onClick={saveCrmAdfEmail} disabled={savingCrm}>
-                      {savingCrm ? <LoadingSpinner size={16} /> : 'Save CRM email'}
-                    </Button>
-                  </div>
-                </div>
               </div>
-            )}
+              <Badge variant={form.connected ? 'ready' : 'warn'}>
+                {form.connected ? '🟩 Connected' : '🟧 Not connected'}
+              </Badge>
+            </div>
 
-            {showChoice && (
-              <div className="grid gap-3">
-                <p className="text-sm font-medium text-[var(--text-primary)]">Do you already have Twilio?</p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    className={`rounded-lg border px-3 py-3 text-left text-sm ${
-                      textChoice === 'yes'
-                        ? 'border-[var(--brand-accent)] bg-[var(--brand-accent)]/10'
-                        : 'border-[var(--border-default)]'
-                    }`}
-                    onClick={() => setTextChoice('yes')}
-                  >
-                    <span className="font-medium text-[var(--text-primary)]">Yes</span>
-                    <span className="mt-1 block text-[var(--text-secondary)]">Use the text account this store already has.</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`rounded-lg border px-3 py-3 text-left text-sm ${
-                      textChoice === 'no'
-                        ? 'border-[var(--brand-accent)] bg-[var(--brand-accent)]/10'
-                        : 'border-[var(--border-default)]'
-                    }`}
-                    onClick={() => setTextChoice('no')}
-                  >
-                    <span className="font-medium text-[var(--text-primary)]">No</span>
-                    <span className="mt-1 block text-[var(--text-secondary)]">Start with email only. Texting can be added later.</span>
-                  </button>
-                </div>
+            <Select
+              label="Carrier"
+              name="providerType"
+              value={form.providerType}
+              error={errors.providerType}
+              options={PROVIDERS}
+              onChange={(event) => patchForm({ providerType: event.target.value })}
+            />
+            <Input
+              label="Phone number"
+              name="phoneNumber"
+              value={form.phoneNumber}
+              error={errors.phoneNumber}
+              placeholder="+13051112222"
+              autoComplete="off"
+              onChange={(event) => patchForm({ phoneNumber: event.target.value })}
+            />
+            <Input
+              label="Account key"
+              name="accountSid"
+              value={form.accountSid}
+              error={errors.accountSid}
+              placeholder={form.hasAuthToken ? 'Leave blank to keep the saved key' : 'Account ID from the carrier'}
+              autoComplete="off"
+              onChange={(event) => patchForm({ accountSid: event.target.value })}
+            />
+            <div>
+              <Input
+                label="Secret key"
+                name="authToken"
+                type={showSecret ? 'text' : 'password'}
+                value={form.authToken}
+                error={errors.authToken}
+                placeholder={
+                  form.hasAuthToken ? 'Leave blank to keep the saved secret' : 'Secret key from the carrier'
+                }
+                autoComplete="new-password"
+                onChange={(event) => patchForm({ authToken: event.target.value })}
+              />
+              <button
+                type="button"
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--brand-accent)] hover:underline"
+                onClick={() => setShowSecret((value) => !value)}
+              >
+                {showSecret ? <EyeOff size={14} /> : <Eye size={14} />}
+                {showSecret ? 'Hide secret key' : 'Show secret key'}
+              </button>
+            </div>
+            {profileNeeded && (
+              <Input
+                label="Extra ID"
+                name="carrierProfileId"
+                value={form.carrierProfileId}
+                error={errors.carrierProfileId}
+                placeholder={
+                  form.providerType === 'Sinch' ? 'Sinch service plan ID' : 'Bandwidth application ID'
+                }
+                autoComplete="off"
+                onChange={(event) => patchForm({ carrierProfileId: event.target.value })}
+              />
+            )}
+            <div className="flex justify-end">
+              <Button onClick={saveCarrier} disabled={savingCarrier}>
+                {savingCarrier ? <LoadingSpinner size={16} /> : 'Save carrier'}
+              </Button>
+            </div>
+          </Card>
+
+          {/* Manager + CRM ADF */}
+          <Card className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Manager &amp; CRM</h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Manager cell is required. Manager email and CRM ADF email are optional.
+              </p>
+            </div>
+            <div>
+              <Input
+                label="Manager cell"
+                name="managerMobile"
+                value={form.managerMobile}
+                error={errors.managerMobile}
+                placeholder="+13059998888"
+                autoComplete="off"
+                onChange={(event) => patchForm({ managerMobile: event.target.value })}
+              />
+              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                Personal cell for the BDC or Sales Manager — not a dealership landline.
+              </p>
+            </div>
+            <Input
+              label="Manager email (optional)"
+              name="managerEmail"
+              type="email"
+              value={form.managerEmail}
+              error={errors.managerEmail}
+              placeholder="manager@miamimotors.com"
+              autoComplete="off"
+              onChange={(event) => patchForm({ managerEmail: event.target.value })}
+            />
+            <div>
+              <Input
+                label="CRM ADF email (optional)"
+                name="crmAdfEmail"
+                type="email"
+                value={form.crmAdfEmail}
+                error={errors.crmAdfEmail}
+                placeholder="leads@yourcrm.com"
+                autoComplete="off"
+                onChange={(event) => patchForm({ crmAdfEmail: event.target.value })}
+              />
+              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                Used when an appointment is booked or a buyer arrives. Leave blank to skip ADF notes.
+              </p>
+            </div>
+            <div className="flex justify-end">
+              <Button onClick={saveContact} disabled={savingContact}>
+                {savingContact ? <LoadingSpinner size={16} /> : 'Save'}
+              </Button>
+            </div>
+          </Card>
+
+          {/* Intake email */}
+          <Card className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Intake email</h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Lead sites send leads here. Copy and paste it into CarGurus, Craigslist, Facebook, and your website.
+              </p>
+            </div>
+            {form.intakeEmail ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="break-all font-mono text-sm text-[var(--text-primary)]">{form.intakeEmail}</p>
+                <Button variant="secondary" onClick={() => copyText(form.intakeEmail, 'intake')}>
+                  {copiedIntake ? <Check size={16} /> : <Copy size={16} />}
+                  {copiedIntake ? 'Copied' : 'Copy'}
+                </Button>
               </div>
+            ) : (
+              <p className="text-sm text-[var(--text-secondary)]">
+                No intake email yet. Use Small dealer quick-start below to create one.
+              </p>
             )}
+          </Card>
 
-            {showEmailForm && (
-              <div className="grid gap-4">
-                <Input
-                  label="Dealership name"
-                  name="dealershipName"
-                  value={emailForm.dealershipName}
-                  error={emailErrors.dealershipName}
-                  placeholder="Miami Motors"
-                  autoComplete="organization"
-                  onChange={(event) => updateEmail({ dealershipName: event.target.value })}
-                />
-                <div>
-                  <Input
-                    label="Manager’s mobile"
-                    name="emailManagerMobile"
-                    value={emailForm.managerMobile}
-                    error={emailErrors.managerMobile}
-                    placeholder="+13059998888"
-                    autoComplete="off"
-                    onChange={(event) => updateEmail({ managerMobile: event.target.value })}
-                  />
-                  <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                    Enter the BDC Manager or Sales Manager’s personal cell phone (do not enter a dealership landline).
-                  </p>
-                </div>
-                <div>
-                  <Input
-                    label="Manager’s email"
-                    name="emailManagerEmail"
-                    type="email"
-                    value={emailForm.managerEmail}
-                    error={emailErrors.managerEmail}
-                    placeholder="manager@miamimotors.com"
-                    autoComplete="off"
-                    onChange={(event) => updateEmail({ managerEmail: event.target.value })}
-                  />
-                  <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                    The new address is emailed here.
-                  </p>
-                </div>
-                <div>
-                  <Input
-                    label="CRM email (optional)"
-                    name="emailCrmAdfEmail"
-                    type="email"
-                    value={emailForm.crmAdfEmail}
-                    error={emailErrors.crmAdfEmail}
-                    placeholder="leads@yourcrm.com"
-                    autoComplete="off"
-                    onChange={(event) => updateEmail({ crmAdfEmail: event.target.value })}
-                  />
-                  <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                    Optional. When an appointment is booked or a buyer arrives, Model 31 emails that CRM an ADF note for the same customer.
-                  </p>
-                </div>
-                <div className="flex justify-end">
-                  <Button onClick={activateEmail} disabled={activating}>
-                    {activating ? <LoadingSpinner size={16} /> : 'Activate Email AI'}
-                  </Button>
-                </div>
+          {/* TCPA */}
+          <Card className="space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">TCPA</h2>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                  Legal name and A2P registration used before any automatic text is sent.
+                </p>
               </div>
-            )}
+              <Badge variant={a2pBadge.variant}>
+                {a2pBadge.swatch} {a2pBadge.label}
+              </Badge>
+            </div>
 
-            {showSmsForm && (
-              <div className={emailLive && !textConnected ? 'rounded-lg border border-[var(--border-default)] p-4' : ''}>
-                <TextAccountForm
-                  sms={sms}
-                  smsErrors={smsErrors}
-                  showSecret={showSecret}
-                  onToggleSecret={() => setShowSecret((value) => !value)}
-                  savingSms={savingSms}
-                  onChange={updateSms}
-                  onSave={saveSms}
-                  title={emailLive && !textConnected ? 'Add Twilio later' : ''}
-                  hint={
-                    emailLive && !textConnected
-                      ? 'Paste the keys on this same store when texting should turn on. The leads and this email address stay.'
-                      : ''
-                  }
-                />
-              </div>
-            )}
-          </div>
-        )}
-      </Card>
-
-      <Card className="mt-6 space-y-5">
-        <div>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              Texting compliance (TCPA)
-            </h2>
-            {!loading && <Badge variant={a2pBadge.variant}>{a2pBadge.label}</Badge>}
-          </div>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            The legal name and A2P registration used before any automatic text is sent.
-          </p>
-        </div>
-
-        {loading ? (
-          <div className="flex justify-center py-10">
-            <LoadingSpinner size={24} />
-          </div>
-        ) : (
-          <div className="grid gap-5">
             <div>
               <Input
                 label="Legal dealership name"
                 name="legalName"
-                value={sms.legalName}
-                error={legalError}
+                value={form.legalName}
+                error={errors.legalName}
                 placeholder="BMW of Miami LLC"
                 autoComplete="organization"
-                onChange={(event) => {
-                  setLegalError('')
-                  updateSms({ legalName: event.target.value })
-                }}
+                onChange={(event) => patchForm({ legalName: event.target.value })}
               />
               <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                The full legal name of the dealership, as it should appear in the first text.
+                Full legal name as it should appear in the first text.
               </p>
               <div className="mt-3 flex justify-end">
                 <Button onClick={saveLegalName} disabled={savingLegal}>
@@ -747,26 +543,101 @@ export default function DealershipSettingsPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-default)] pt-4">
               <div>
-                <p className="text-sm font-medium text-[var(--text-primary)]">A2P 10DLC registration</p>
+                <p className="text-sm font-medium text-[var(--text-primary)]">A2P 10DLC status</p>
                 <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  Automatic texts can only send from a registered number. Anything else is blocked.
+                  🟧 Not registered · 🟩 Registered · 🟨 Pending · 🟥 Failed
                 </p>
               </div>
-              <Badge variant={a2pBadge.variant}>{a2pBadge.label}</Badge>
+              <Badge variant={a2pBadge.variant}>
+                {a2pBadge.swatch} {a2pBadge.label}
+              </Badge>
             </div>
 
             <div className="border-t border-[var(--border-default)] pt-4">
               <p className="text-sm font-medium text-[var(--text-primary)]">First message preview</p>
               <div className="mt-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-muted)] px-4 py-3">
-                <p className="text-sm text-[var(--text-primary)]">{firstMessagePreview}</p>
+                <p className="text-sm text-[var(--text-primary)]">{preview}</p>
               </div>
               <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                Added automatically to the first text to each customer. Not editable.
+                Added automatically to the first text. Not editable here.
               </p>
             </div>
-          </div>
-        )}
-      </Card>
+          </Card>
+
+          {/* Small dealer quick-start */}
+          <Card className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Small dealer quick-start</h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Name + cell + email creates the intake email. Carrier keys can be added later.
+              </p>
+            </div>
+            <Input
+              label="Dealership name"
+              name="quickName"
+              value={quickStart.name}
+              error={quickErrors.name}
+              placeholder="Miami Motors"
+              autoComplete="organization"
+              onChange={(event) => patchQuick({ name: event.target.value })}
+            />
+            <Input
+              label="Manager cell"
+              name="quickManagerMobile"
+              value={quickStart.managerMobile}
+              error={quickErrors.managerMobile}
+              placeholder="+13059998888"
+              autoComplete="off"
+              onChange={(event) => patchQuick({ managerMobile: event.target.value })}
+            />
+            <Input
+              label="Manager email"
+              name="quickManagerEmail"
+              type="email"
+              value={quickStart.managerEmail}
+              error={quickErrors.managerEmail}
+              placeholder="manager@miamimotors.com"
+              autoComplete="off"
+              onChange={(event) => patchQuick({ managerEmail: event.target.value })}
+            />
+            <div className="flex justify-end">
+              <Button onClick={runQuickStart} disabled={activating}>
+                {activating ? <LoadingSpinner size={16} /> : 'Create intake email'}
+              </Button>
+            </div>
+          </Card>
+
+          {/* Daily CRM Feed */}
+          <Card className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Daily CRM Feed</h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Nightly inventory and lead files land on this address.
+              </p>
+            </div>
+            {form.dailyCrmFeedEmail ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="break-all font-mono text-sm text-[var(--text-primary)]">
+                  {form.dailyCrmFeedEmail}
+                </p>
+                <Button variant="secondary" onClick={() => copyText(form.dailyCrmFeedEmail, 'feed')}>
+                  {copiedFeed ? <Check size={16} /> : <Copy size={16} />}
+                  {copiedFeed ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--text-secondary)]">
+                No Daily CRM Feed email yet. It appears after intake is created.
+              </p>
+            )}
+            <ol className="list-decimal space-y-2 pl-5 text-sm text-[var(--text-secondary)]">
+              <li>Copy the Daily CRM Feed email above.</li>
+              <li>Paste it as the destination for your CRM’s nightly export.</li>
+              <li>Confirm the first file arrives — Model 31 imports it automatically.</li>
+            </ol>
+          </Card>
+        </div>
+      )}
     </div>
   )
 }

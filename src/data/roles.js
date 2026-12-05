@@ -10,7 +10,7 @@ export const ROLES = {
 }
 
 export const ROLE_DASHBOARD_PATHS = {
-  [ROLES.SUPER_ADMIN]: '/super-admin/dashboard',
+  [ROLES.SUPER_ADMIN]: '/super-admin/billing',
   [ROLES.DEALERSHIP_ADMIN]: '/dealership/dashboard',
   [ROLES.BDC_MANAGER]: '/bdc/dashboard',
   [ROLES.SALESPERSON]: '/salesperson/dashboard',

@@ -12,6 +12,10 @@ export default function AccessDeniedPage() {
   const { user } = useAuth()
 
   const handleGoToDashboard = () => {
+    if (user?.rooftopView) {
+      navigate('/dealership/settings', { replace: true })
+      return
+    }
     if (user?.role) {
       navigate(getDashboardPathForRole(user.role), { replace: true })
       return

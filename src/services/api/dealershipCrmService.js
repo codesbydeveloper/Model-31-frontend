@@ -70,34 +70,190 @@ function uploadFile(path, file) {
 }
 
 function rowReportFrom(payload) {
-  const items = extractList(payload, ['rowReport'])
+  const data = payload?.data && typeof payload.data === 'object' ? payload.data : payload
+  const items = extractList(payload, ['rowReport']).length
+    ? extractList(payload, ['rowReport'])
+    : extractList(data, ['rowReport'])
   if (items.length) {
     return items
       .map((item) => {
         if (typeof item === 'string') return item
         if (!item || typeof item !== 'object') return ''
-        const text = textValue(item.message || item.report || item.detail || item.reason || item.status)
-        const row = item.row ?? item.rowNumber ?? item.line
+        const text = textValue(
+          item.message || item.report || item.detail || item.reason || item.status || item.why,
+        )
+        const row = item.row ?? item.rowNumber ?? item.line ?? item.rowIndex
         if (row != null && text && !/^row\s/i.test(text)) return `Row ${row}: ${text}`
         return text || (row != null ? `Row ${row}` : '')
       })
       .filter(Boolean)
   }
-  const single = textValue(payload?.rowReport || payload?.data?.rowReport)
+  const single = textValue(payload?.rowReport || data?.rowReport)
   return single ? [single] : []
 }
 
-export async function uploadBdcLeads(file) {
-  const payload = await uploadFile('/api/dealership/leads/upload', file)
+function uploadResult(payload, fallbackMessage) {
+  const data = payload?.data && typeof payload.data === 'object' ? payload.data : payload
   return {
-    message: textValue(payload?.message || payload?.data?.message) || 'Leads uploaded.',
+    message:
+      textValue(payload?.message || data?.message) || fallbackMessage,
     rowReport: rowReportFrom(payload),
+    outreachQueued: Boolean(data?.outreachQueued ?? data?.outreach_queued),
+    outreachMessage: textValue(data?.outreachMessage || data?.outreach_message),
   }
+}
+
+/** Screen 3 — hub metadata: 3 blocks + columns + sample/upload URLs. */
+export async function getCrmHub() {
+  const payload = await apiRequest('/api/dealership/crm/hub')
+  const source =
+    extractItem(payload, ['hub', 'crmHub', 'data']) ||
+    (payload?.data && typeof payload.data === 'object' ? payload.data : payload)
+
+  const blocksRaw = Array.isArray(source?.blocks)
+    ? source.blocks
+    : Array.isArray(source?.items)
+      ? source.items
+      : []
+
+  const fallback = defaultHubBlocks()
+  if (!blocksRaw.length) return fallback
+
+  return blocksRaw
+    .map((block, index) => mapHubBlock(block, index, fallback))
+    .filter(Boolean)
+}
+
+function defaultHubBlocks() {
+  return [
+    {
+      id: 'inventory',
+      title: 'Inventory',
+      summary: 'Cars currently on the lot. Uploaded vehicles show on the Billboard.',
+      requiredColumns: ['vin', 'year', 'make', 'model', 'price'],
+      optionalColumns: ['trim', 'mileage', 'color', 'stock_number', 'image_url'],
+      note: '',
+      samplePath: '/api/dealership/crm/inventory/sample',
+      uploadPath: '/api/dealership/crm/inventory/upload',
+      sampleFilename: 'sample-inventory.csv',
+    },
+    {
+      id: 'leads',
+      title: 'Old leads',
+      summary:
+        'Past buyer list. Rows without consent are imported but not texted. Consented rows queue outreach at 2 msgs/sec, 8 AM–9 PM only.',
+      requiredColumns: ['name', 'phone', 'vehicle_interest'],
+      optionalColumns: [
+        'email',
+        'trade_in',
+        'tcpa_consent_status',
+        'consent_timestamp',
+        'consent_source',
+        'consent_ip_or_signature',
+      ],
+      note: 'No consent = imported, but no automatic text. Sample CSV includes consent columns.',
+      samplePath: '/api/dealership/crm/leads/sample',
+      uploadPath: '/api/dealership/crm/leads/upload',
+      sampleFilename: 'sample-leads.csv',
+    },
+    {
+      id: 'sold',
+      title: 'Sold',
+      summary: 'Cars sold that day. Removes the car from the Billboard and counts the $31 when matched.',
+      requiredColumns: ['buyer_name', 'buyer_phone', 'vin', 'sold_date'],
+      optionalColumns: [],
+      note: '',
+      samplePath: '/api/dealership/crm/sold/sample',
+      uploadPath: '/api/dealership/crm/sold/upload',
+      sampleFilename: 'sample-sold.csv',
+    },
+  ]
+}
+
+function mapHubBlock(raw, index, fallback) {
+  if (!raw || typeof raw !== 'object') return null
+  const id = textValue(raw.id || raw.key || raw.type || raw.slug).toLowerCase()
+  const matched =
+    fallback.find((block) => block.id === id) ||
+    fallback.find((block) =>
+      textValue(raw.title || raw.name)
+        .toLowerCase()
+        .includes(block.id === 'leads' ? 'lead' : block.id),
+    ) ||
+    fallback[index] ||
+    fallback[0]
+
+  const required =
+    extractStringList(raw.requiredColumns || raw.required_columns || raw.required || raw.columns) ||
+    matched.requiredColumns
+  const optional =
+    extractStringList(raw.optionalColumns || raw.optional_columns || raw.optional) ||
+    matched.optionalColumns
+
+  return {
+    id: matched.id,
+    title: textValue(raw.title || raw.name || raw.label) || matched.title,
+    summary: textValue(raw.summary || raw.description || raw.hint) || matched.summary,
+    requiredColumns: required,
+    optionalColumns: optional,
+    note: textValue(raw.note || raw.help) || matched.note,
+    samplePath: normalizePath(raw.sampleUrl || raw.samplePath || raw.sample) || matched.samplePath,
+    uploadPath: normalizePath(raw.uploadUrl || raw.uploadPath || raw.upload) || matched.uploadPath,
+    sampleFilename: textValue(raw.sampleFilename || raw.filename) || matched.sampleFilename,
+  }
+}
+
+function extractStringList(value) {
+  if (!value) return null
+  if (Array.isArray(value)) {
+    const list = value
+      .map((item) => {
+        if (typeof item === 'string') return item.trim()
+        if (item && typeof item === 'object') {
+          return textValue(item.name || item.key || item.column || item.field || item.label)
+        }
+        return ''
+      })
+      .filter(Boolean)
+    return list.length ? list : null
+  }
+  if (typeof value === 'string') {
+    const list = value
+      .split(/[,|]/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+    return list.length ? list : null
+  }
+  return null
+}
+
+function normalizePath(value) {
+  const text = textValue(value)
+  if (!text) return ''
+  if (text.startsWith('http')) {
+    try {
+      return new URL(text).pathname
+    } catch {
+      return text
+    }
+  }
+  return text.startsWith('/') ? text : `/${text}`
+}
+
+export async function uploadCrmBlock(uploadPath, file) {
+  const payload = await uploadFile(uploadPath, file)
+  return uploadResult(payload, 'Upload complete.')
+}
+
+/** @deprecated prefer uploadCrmBlock with hub uploadPath */
+export async function uploadBdcLeads(file) {
+  const payload = await uploadFile('/api/dealership/crm/leads/upload', file)
+  return uploadResult(payload, 'Leads uploaded.')
 }
 
 export async function uploadBdcInventory(file) {
   const payload = await uploadFile('/api/dealership/crm/inventory/upload', file)
-  return textValue(payload?.message) || 'Inventory uploaded.'
+  return uploadResult(payload, 'Inventory uploaded.')
 }
 
 export async function markBdcLeadSold(id) {
@@ -147,6 +303,10 @@ async function downloadSample(path, fallbackName) {
     const match = String(disposition).match(/filename="?([^"]+)"?/i)
     downloadBlob(await response.blob(), match?.[1] || fallbackName)
   })
+}
+
+export function downloadCrmSample(samplePath, filename) {
+  return downloadSample(samplePath, filename || 'sample.csv')
 }
 
 export function downloadBdcLeadsSample() {
@@ -199,7 +359,7 @@ export async function getBdcSoldCharges({ page = 1, limit = 10 } = {}) {
 
 export async function uploadBdcSold(file) {
   const payload = await uploadFile('/api/dealership/crm/sold/upload', file)
-  return textValue(payload?.message) || 'Sold file uploaded.'
+  return uploadResult(payload, 'Sold file uploaded.')
 }
 
 export function downloadBdcSoldSample() {
@@ -209,10 +369,13 @@ export function downloadBdcSoldSample() {
 const dealershipCrmService = {
   getDealershipCrm,
   syncDealershipCrm,
+  getCrmHub,
   getBdcLeads,
+  uploadCrmBlock,
   uploadBdcLeads,
   uploadBdcInventory,
   markBdcLeadSold,
+  downloadCrmSample,
   downloadBdcLeadsSample,
   downloadBdcInventorySample,
   getBdcSoldCharges,

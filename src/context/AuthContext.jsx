@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { AuthContext } from './auth-context'
 import { login as loginWithApi } from '../services/api/authService'
 import { getDashboardPathForRole, ROLES } from '../data/roles'
 import { DEMO_ROLE_USERS } from '../data/demoServiceRoles'
 
 const AUTH_STORAGE_KEY = 'model31_auth'
+const ROOFTOP_BACKUP_KEY = 'model31_rooftop_backup'
 const LEGACY_USER_KEY = 'autoflow_user'
 const LEGACY_TOKEN_KEY = 'autoflow_token'
 
@@ -66,6 +68,18 @@ function persistAuth(user, token, source = 'api') {
   )
 }
 
+function readRooftopBackup() {
+  try {
+    const raw = localStorage.getItem(ROOFTOP_BACKUP_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed?.user?.role || !parsed?.token) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
 export function AuthProvider({ children }) {
   const initial = readStoredAuth()
   const [user, setUser] = useState(initial.user)
@@ -76,6 +90,12 @@ export function AuthProvider({ children }) {
 
     if (!result.success) {
       return result
+    }
+
+    try {
+      localStorage.removeItem(ROOFTOP_BACKUP_KEY)
+    } catch {
+      // ignore
     }
 
     persistAuth(result.user, result.token, 'api')
@@ -110,9 +130,68 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     localStorage.removeItem(AUTH_STORAGE_KEY)
+    localStorage.removeItem(ROOFTOP_BACKUP_KEY)
     clearLegacyDummySession()
     setUser(null)
     setToken(null)
+  }, [])
+
+  /** Super Admin → short-lived dealer token to open Screens 1–3. */
+  const enterRooftopView = useCallback(
+    ({ token: viewToken, dealershipId, dealershipName }) => {
+      if (!viewToken) return
+      try {
+        localStorage.setItem(
+          ROOFTOP_BACKUP_KEY,
+          JSON.stringify({
+            user,
+            token,
+          }),
+        )
+      } catch {
+        // ignore
+      }
+
+      const viewUser = {
+        id: user?.id || 'super-admin-view',
+        name: user?.name || 'Super Admin',
+        email: user?.email || '',
+        role: ROLES.DEALERSHIP_ADMIN,
+        dealership: dealershipName || 'Dealership',
+        dealershipId: dealershipId || null,
+        rooftopView: true,
+        rooftopViewFrom: ROLES.SUPER_ADMIN,
+      }
+
+      persistAuth(viewUser, viewToken, 'api')
+      // Flush before navigate so RoleRoute sees Dealership Admin (not Super Admin)
+      flushSync(() => {
+        setUser(viewUser)
+        setToken(viewToken)
+      })
+    },
+    [user, token],
+  )
+
+  /** Restore Super Admin session after View Rooftop. */
+  const exitRooftopView = useCallback(() => {
+    const backup = readRooftopBackup()
+    try {
+      localStorage.removeItem(ROOFTOP_BACKUP_KEY)
+    } catch {
+      // ignore
+    }
+
+    if (!backup) {
+      return { success: false, redirectTo: '/login' }
+    }
+
+    persistAuth(backup.user, backup.token, 'api')
+    flushSync(() => {
+      setUser(backup.user)
+      setToken(backup.token)
+    })
+    return { success: true, redirectTo: '/super-admin/billing' }
   }, [])
 
   const value = useMemo(
@@ -121,11 +200,14 @@ export function AuthProvider({ children }) {
       currentUser: user,
       token,
       isAuthenticated: Boolean(user),
+      isRooftopView: Boolean(user?.rooftopView),
       login,
       loginDemoRole,
       logout,
+      enterRooftopView,
+      exitRooftopView,
     }),
-    [user, token, login, loginDemoRole, logout],
+    [user, token, login, loginDemoRole, logout, enterRooftopView, exitRooftopView],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
