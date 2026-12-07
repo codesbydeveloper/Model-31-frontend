@@ -48,7 +48,7 @@ export default function DealershipInventoryPage() {
       <Breadcrumbs />
       <PageHeader
         title="Inventory"
-        description="Cars saved for this dealership. This is the same inventory the AI uses."
+        description="Cars saved for this dealership. AI price replies never go below Floor or MAP."
       />
       <Card>
         {loading ? (
@@ -97,6 +97,19 @@ export default function DealershipInventoryPage() {
                 key: 'price',
                 label: 'Price',
                 render: (row) => formatMoney(row.price),
+              },
+              {
+                key: 'floorPrice',
+                label: 'Floor',
+                render: (row) =>
+                  row.floorPrice == null && row.minPrice == null
+                    ? '—'
+                    : formatMoney(row.floorPrice ?? row.minPrice),
+              },
+              {
+                key: 'oemMapPrice',
+                label: 'MAP',
+                render: (row) => (row.oemMapPrice == null ? '—' : formatMoney(row.oemMapPrice)),
               },
               {
                 key: 'status',

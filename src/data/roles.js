@@ -11,7 +11,8 @@ export const ROLES = {
 
 export const ROLE_DASHBOARD_PATHS = {
   [ROLES.SUPER_ADMIN]: '/super-admin/billing',
-  [ROLES.DEALERSHIP_ADMIN]: '/dealership/settings',
+  // Step 6: setup done → Inbox; incomplete setup redirects to Settings in AuthContext.login
+  [ROLES.DEALERSHIP_ADMIN]: '/dealership/conversations',
   [ROLES.BDC_MANAGER]: '/bdc/dashboard',
   [ROLES.SALESPERSON]: '/salesperson/conversations',
   [ROLES.MARKETING_MANAGER]: '/marketing/dashboard',
@@ -20,8 +21,20 @@ export const ROLE_DASHBOARD_PATHS = {
   [ROLES.SERVICE_MERCHANDISING]: '/merchandising/dashboard',
 }
 
+export const DEALERSHIP_SETTINGS_PATH = '/dealership/settings'
+export const DEALERSHIP_INBOX_PATH = '/dealership/conversations'
+
 export function getDashboardPathForRole(role) {
   return ROLE_DASHBOARD_PATHS[role] || '/login'
+}
+
+/** True when the store can use Inbox (phone / carrier / manager cell ready). */
+export function isDealershipSetupComplete(smsAccount) {
+  if (!smsAccount || typeof smsAccount !== 'object') return false
+  if (smsAccount.connected) return true
+  if (String(smsAccount.phoneNumber || '').trim()) return true
+  if (String(smsAccount.managerMobile || '').trim()) return true
+  return false
 }
 
 const ROLE_ALIASES = {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Copy, Eye, EyeOff } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Copy, Eye, EyeOff } from 'lucide-react'
 import PageHeader from '../../components/layout/PageHeader'
 import Breadcrumbs from '../../components/layout/Breadcrumbs'
 import Card from '../../components/common/Card'
@@ -27,6 +27,7 @@ const EMPTY_FORM = {
   accountSid: '',
   authToken: '',
   phoneNumber: '',
+  profileAppId: '',
   carrierProfileId: '',
   managerMobile: '',
   managerEmail: '',
@@ -94,6 +95,9 @@ export default function DealershipSettingsPage({ readOnly = false }) {
   const [activating, setActivating] = useState(false)
   const [copiedIntake, setCopiedIntake] = useState(false)
   const [copiedFeed, setCopiedFeed] = useState(false)
+  const [showCarrierKeys, setShowCarrierKeys] = useState(false)
+  const [oemLegalDisclaimer, setOemLegalDisclaimer] = useState('')
+  const [savingOem, setSavingOem] = useState(false)
 
   const applyAccount = useCallback((account, dealershipName = '') => {
     if (!account) {
@@ -116,15 +120,33 @@ export default function DealershipSettingsPage({ readOnly = false }) {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const account = await dealershipSettingsService.getDealershipSmsAccount()
+      const [account, settings] = await Promise.all([
+        dealershipSettingsService.getDealershipSmsAccount(),
+        dealershipSettingsService.getDealershipSettings().catch(() => null),
+      ])
       applyAccount(account, user?.dealership || '')
+      setOemLegalDisclaimer(settings?.oemLegalDisclaimer || '')
     } catch (err) {
       showToast(err?.message || 'Unable to load settings.', 'error')
       applyAccount(null, user?.dealership || '')
+      setOemLegalDisclaimer('')
     } finally {
       setLoading(false)
     }
   }, [applyAccount, showToast, user?.dealership])
+
+  const saveOemDisclaimer = async () => {
+    setSavingOem(true)
+    try {
+      const saved = await dealershipSettingsService.updateOemLegalDisclaimer(oemLegalDisclaimer)
+      setOemLegalDisclaimer(saved?.oemLegalDisclaimer ?? oemLegalDisclaimer)
+      showToast('OEM disclaimer saved.')
+    } catch (err) {
+      showToast(err.message || 'Unable to save the OEM disclaimer.', 'error')
+    } finally {
+      setSavingOem(false)
+    }
+  }
 
   useEffect(() => {
     const t = window.setTimeout(() => void load(), 0)
@@ -167,25 +189,32 @@ export default function DealershipSettingsPage({ readOnly = false }) {
     else if (!isValidPhone(phone)) {
       nextErrors.phoneNumber = 'Start with + and the country code, like +13051112222.'
     }
-    if (needsProfileId(form.providerType) && !form.carrierProfileId.trim() && !form.hasAuthToken) {
-      nextErrors.carrierProfileId = 'Sinch and Bandwidth need this extra ID.'
+    const profileAppId = String(form.profileAppId || form.carrierProfileId || '').trim()
+    if (needsProfileId(form.providerType) && !profileAppId && !form.hasAuthToken) {
+      nextErrors.profileAppId = 'Sinch and Bandwidth need a Profile / App ID.'
     }
     setErrors((prev) => ({ ...prev, ...nextErrors }))
-    if (Object.keys(nextErrors).length > 0) return
+    if (Object.keys(nextErrors).length > 0) {
+      if (
+        nextErrors.accountSid ||
+        nextErrors.authToken ||
+        nextErrors.profileAppId ||
+        nextErrors.carrierProfileId
+      ) {
+        setShowCarrierKeys(true)
+      }
+      return
+    }
 
     setSavingCarrier(true)
     try {
       const body = {
         providerType: form.providerType,
         phoneNumber: phone,
+        profileAppId,
       }
       if (form.accountSid.trim()) body.accountSid = form.accountSid.trim()
       if (form.authToken.trim()) body.authToken = form.authToken.trim()
-      if (needsProfileId(form.providerType)) {
-        body.carrierProfileId = form.carrierProfileId.trim()
-      } else {
-        body.carrierProfileId = ''
-      }
 
       const saved = await dealershipSettingsService.updateDealershipSmsAccount(body)
       setForm((prev) => ({
@@ -333,7 +362,6 @@ export default function DealershipSettingsPage({ readOnly = false }) {
 
   const a2pBadge = a2pBadgeFor(form.smsA2pStatus)
   const preview = form.firstMessagePreview || defaultFirstPreview(form.legalName)
-  const profileNeeded = needsProfileId(form.providerType)
 
   return (
     <div className="mx-auto w-full max-w-3xl">
@@ -358,13 +386,13 @@ export default function DealershipSettingsPage({ readOnly = false }) {
         </Card>
       ) : (
         <fieldset disabled={locked} className="m-0 grid min-w-0 gap-6 border-0 p-0">
-          {/* Carrier */}
+          {/* Carrier — simple fields first; API keys collapsed (Step 7) */}
           <Card className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-[var(--text-primary)]">Carrier &amp; phone</h2>
                 <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                  Carrier, customer phone number, and API keys for this rooftop.
+                  Pick the carrier and the customer-facing phone number. API keys are optional for most dealers.
                 </p>
               </div>
               <Badge variant={form.connected ? 'ready' : 'warn'}>
@@ -389,54 +417,101 @@ export default function DealershipSettingsPage({ readOnly = false }) {
               autoComplete="off"
               onChange={(event) => patchForm({ phoneNumber: event.target.value })}
             />
-            <Input
-              label="Account key"
-              name="accountSid"
-              value={form.accountSid}
-              error={errors.accountSid}
-              placeholder={form.hasAuthToken ? 'Leave blank to keep the saved key' : 'Account ID from the carrier'}
-              autoComplete="off"
-              onChange={(event) => patchForm({ accountSid: event.target.value })}
-            />
-            <div>
-              <Input
-                label="Secret key"
-                name="authToken"
-                type={showSecret ? 'text' : 'password'}
-                value={form.authToken}
-                error={errors.authToken}
-                placeholder={
-                  form.hasAuthToken ? 'Leave blank to keep the saved secret' : 'Secret key from the carrier'
-                }
-                autoComplete="new-password"
-                onChange={(event) => patchForm({ authToken: event.target.value })}
-              />
+
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)]">
               <button
                 type="button"
-                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--brand-accent)] hover:underline"
-                onClick={() => setShowSecret((value) => !value)}
+                className="flex w-full items-center gap-2 px-3 py-3 text-left text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-muted)]"
+                aria-expanded={showCarrierKeys}
+                onClick={() => setShowCarrierKeys((value) => !value)}
               >
-                {showSecret ? <EyeOff size={14} /> : <Eye size={14} />}
-                {showSecret ? 'Hide secret key' : 'Show secret key'}
+                {showCarrierKeys ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                <span>Have your own Twilio/Telnyx keys? Click here</span>
               </button>
+
+              {showCarrierKeys ? (
+                <div className="space-y-4 border-t border-[var(--border-default)] px-3 py-4">
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Only needed if this rooftop brings its own carrier account. Most small dealers can skip this.
+                  </p>
+                  <Input
+                    label="Account key"
+                    name="accountSid"
+                    value={form.accountSid}
+                    error={errors.accountSid}
+                    placeholder={
+                      form.hasAuthToken ? 'Leave blank to keep the saved key' : 'Account ID from the carrier'
+                    }
+                    autoComplete="off"
+                    onChange={(event) => patchForm({ accountSid: event.target.value })}
+                  />
+                  <div>
+                    <Input
+                      label="Secret key"
+                      name="authToken"
+                      type={showSecret ? 'text' : 'password'}
+                      value={form.authToken}
+                      error={errors.authToken}
+                      placeholder={
+                        form.hasAuthToken
+                          ? 'Leave blank to keep the saved secret'
+                          : 'Secret key from the carrier'
+                      }
+                      autoComplete="new-password"
+                      onChange={(event) => patchForm({ authToken: event.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--brand-accent)] hover:underline"
+                      onClick={() => setShowSecret((value) => !value)}
+                    >
+                      {showSecret ? <EyeOff size={14} /> : <Eye size={14} />}
+                      {showSecret ? 'Hide secret key' : 'Show secret key'}
+                    </button>
+                  </div>
+                  <div>
+                    <Input
+                      label="Profile / App ID (optional)"
+                      name="profileAppId"
+                      value={form.profileAppId || form.carrierProfileId}
+                      error={errors.profileAppId || errors.carrierProfileId}
+                      placeholder={
+                        form.providerType === 'Sinch'
+                          ? 'Sinch service plan ID'
+                          : form.providerType === 'Bandwidth'
+                            ? 'Bandwidth application ID'
+                            : form.providerType === 'Telnyx'
+                              ? 'Telnyx profile / app ID'
+                              : 'Profile or App ID from the carrier'
+                      }
+                      autoComplete="off"
+                      onChange={(event) =>
+                        patchForm({
+                          profileAppId: event.target.value,
+                          carrierProfileId: event.target.value,
+                        })
+                      }
+                    />
+                    <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                      Needed for Telnyx, Sinch, and Bandwidth. Leave blank for Twilio if you do not use one.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
             </div>
-            {profileNeeded && (
-              <Input
-                label="Extra ID"
-                name="carrierProfileId"
-                value={form.carrierProfileId}
-                error={errors.carrierProfileId}
-                placeholder={
-                  form.providerType === 'Sinch' ? 'Sinch service plan ID' : 'Bandwidth application ID'
-                }
-                autoComplete="off"
-                onChange={(event) => patchForm({ carrierProfileId: event.target.value })}
-              />
-            )}
+
             {!locked ? (
               <div className="flex justify-end">
-                <Button onClick={saveCarrier} disabled={savingCarrier}>
-                  {savingCarrier ? <LoadingSpinner size={16} /> : 'Save carrier'}
+                <Button
+                  onClick={saveCarrier}
+                  disabled={savingCarrier}
+                  className="!border-transparent !bg-[#F97316] !text-white hover:!bg-[#EA580C] focus-visible:!outline-[#F97316] disabled:opacity-60"
+                >
+                  {savingCarrier ? (
+                    <LoadingSpinner size={16} />
+                  ) : (
+                    'Connect Dealership Phone & Carrier'
+                  )}
                 </Button>
               </div>
             ) : null}
@@ -493,6 +568,45 @@ export default function DealershipSettingsPage({ readOnly = false }) {
               <div className="flex justify-end">
                 <Button onClick={saveContact} disabled={savingContact}>
                   {savingContact ? <LoadingSpinner size={16} /> : 'Save'}
+                </Button>
+              </div>
+            ) : null}
+          </Card>
+
+          {/* OEM / Brand Legal Disclaimer (Step 9) */}
+          <Card className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                OEM / Brand Legal Disclaimer
+              </h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Optional. Paste the monthly manufacturer disclaimer here. When an AI SMS or email
+                reply includes a $ price, this text is appended at the end. AI never quotes below
+                inventory MAP or floor price.
+              </p>
+            </div>
+            <div>
+              <label
+                htmlFor="oemLegalDisclaimer"
+                className="mb-1.5 block text-sm font-medium text-[var(--text-primary)]"
+              >
+                Disclaimer text
+              </label>
+              <textarea
+                id="oemLegalDisclaimer"
+                name="oemLegalDisclaimer"
+                rows={5}
+                value={oemLegalDisclaimer}
+                disabled={locked}
+                placeholder="Price excludes tax, title, license…"
+                onChange={(event) => setOemLegalDisclaimer(event.target.value)}
+                className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--brand-accent)] focus:ring-2 focus:ring-[var(--brand-accent)]/20 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+            {!locked ? (
+              <div className="flex justify-end">
+                <Button onClick={saveOemDisclaimer} disabled={savingOem}>
+                  {savingOem ? <LoadingSpinner size={16} /> : 'Save disclaimer'}
                 </Button>
               </div>
             ) : null}

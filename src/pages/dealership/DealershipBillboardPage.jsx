@@ -9,6 +9,7 @@ import Badge from '../../components/common/Badge'
 import SearchInput from '../../components/common/SearchInput'
 import PageLoader from '../../components/common/PageLoader'
 import EmptyState from '../../components/ui/EmptyState'
+import BillboardVehicleShareButtons from '../../components/billboard/BillboardVehicleShareButtons'
 import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../hooks/useToast'
 import billboardService from '../../services/api/billboardService'
@@ -129,6 +130,8 @@ export default function DealershipBillboardPage() {
   const totalPages = Math.max(1, kit?.pagination?.totalPages || Math.ceil(totalItems / PAGE_SIZE))
   const currentPage = Math.min(Math.max(1, kit?.pagination?.page || page), totalPages)
   const pageStart = (currentPage - 1) * PAGE_SIZE
+  const dealerId = kit?.dealerId || user?.dealershipId || ''
+  const repCode = kit?.repCode || 'DEALER'
 
   return (
     <div className="mx-auto w-full max-w-7xl">
@@ -207,7 +210,7 @@ export default function DealershipBillboardPage() {
                     </Button>
                     <a href={kit.universalSmsLink} className="btn btn-primary no-underline">
                       <MessageSquareText size={16} />
-                      Text VIP
+                      Open text
                     </a>
                     {kit.universalQrCodeUrl ? (
                       <Button
@@ -316,7 +319,7 @@ export default function DealershipBillboardPage() {
                         {car.qrCodeUrl ? (
                           <img
                             src={car.qrCodeUrl}
-                            alt={`QR code to text INFO ${car.stockNumber}`}
+                            alt={`QR code to text about stock ${car.stockNumber}`}
                             className="h-24 w-24 shrink-0 rounded-lg border border-[var(--border-default)] bg-white p-1"
                           />
                         ) : null}
@@ -325,10 +328,17 @@ export default function DealershipBillboardPage() {
                         </p>
                       </div>
 
-                      <div className="mt-auto flex flex-wrap gap-2">
+                      <div className="mt-auto grid grid-cols-3 gap-2">
+                        <BillboardVehicleShareButtons
+                          dealerId={dealerId}
+                          repCode={repCode}
+                          car={car}
+                          captionText={caption}
+                        />
                         <Button
                           size="sm"
                           variant="secondary"
+                          className="w-full justify-center"
                           disabled={!caption}
                           onClick={() => copy(caption, captionKey)}
                         >
@@ -338,6 +348,7 @@ export default function DealershipBillboardPage() {
                         <Button
                           size="sm"
                           variant="secondary"
+                          className="w-full justify-center"
                           disabled={!car.smsDeepLink}
                           onClick={() => copy(car.smsDeepLink, linkKey)}
                         >
@@ -345,15 +356,21 @@ export default function DealershipBillboardPage() {
                           Copy text link
                         </Button>
                         {car.smsDeepLink ? (
-                          <a href={car.smsDeepLink} className="btn btn-sm btn-primary no-underline">
+                          <a
+                            href={car.smsDeepLink}
+                            className="btn btn-sm btn-primary no-underline w-full justify-center"
+                          >
                             <MessageSquareText size={14} />
-                            Text INFO {car.stockNumber}
+                            Open text
                           </a>
-                        ) : null}
+                        ) : (
+                          <span />
+                        )}
                         {car.qrCodeUrl ? (
                           <Button
                             size="sm"
                             variant="secondary"
+                            className="w-full justify-center"
                             disabled={downloadingQr === car.id}
                             onClick={() =>
                               downloadQr(
@@ -366,7 +383,9 @@ export default function DealershipBillboardPage() {
                             <Download size={14} />
                             {downloadingQr === car.id ? 'Downloading...' : 'Download QR'}
                           </Button>
-                        ) : null}
+                        ) : (
+                          <span />
+                        )}
                       </div>
                     </div>
                   </Card>

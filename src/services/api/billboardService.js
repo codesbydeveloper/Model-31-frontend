@@ -90,13 +90,49 @@ function makeModelOf(car, title) {
   return { make: words[0] || '', model: words[1] || '' }
 }
 
-function smsBodyFor({ repCode = '', stock = '' }) {
-  const code = String(repCode || '').trim().toUpperCase()
+/** Matches backend friendlySmsTextService — never use INFO / Code: in copy. */
+export function friendlySmsBody({ repCode = '', stock = '', title = '' } = {}) {
+  const code = String(repCode || '').trim().toUpperCase() || 'DEALER'
   const stockNo = String(stock || '').trim().toUpperCase()
-  if (stockNo && code) return `INFO ${stockNo} Code: ${code}`
-  if (stockNo) return `INFO ${stockNo}`
-  if (code) return `Code: ${code}`
-  return 'VIP'
+  const carTitle = String(title || '').trim()
+  if (stockNo && carTitle) {
+    return `Hey! Is the ${carTitle} (Stock #${stockNo}) still available? Can you text me the real out-the-door price? [Ref: ${code}]`
+  }
+  if (stockNo) {
+    return `Hey! Is Stock #${stockNo} still available? Can you text me the real out-the-door price? [Ref: ${code}]`
+  }
+  return `Hey! Saw your page—can you text me the real out-the-door price & availability? [Ref: ${code}]`
+}
+
+function isLegacySmsText(value) {
+  const text = String(value || '')
+  return (
+    /\bINFO\s+[A-Z0-9_-]+\b/i.test(text) ||
+    /\bCode:\s*(REP_\d+|DEALER)\b/i.test(text) ||
+    /\bText VIP\b/i.test(text)
+  )
+}
+
+function smsBodyFromDeepLink(link) {
+  const raw = String(link || '')
+  const match = raw.match(/[?&]body=([^&]*)/i)
+  if (!match) return ''
+  try {
+    return decodeURIComponent(match[1].replace(/\+/g, ' '))
+  } catch {
+    return match[1] || ''
+  }
+}
+
+function captionText(value) {
+  if (Array.isArray(value)) return textValue(value[0])
+  return textValue(value)
+}
+
+function pickCaption(serverValue, styledValue) {
+  const server = captionText(serverValue)
+  if (server && !isLegacySmsText(server)) return server
+  return styledValue || server
 }
 
 function captionsFor({
@@ -111,33 +147,30 @@ function captionsFor({
   repCode = '',
 }) {
   const tags = hashtagsFor(make, model)
-  const textHint = smsBodyFor({ repCode, stock })
-  const xText = `${title} — ${priceText} • ${milesText}. Text ${textHint} to ${displayPhone}.`
+  const friendly = friendlySmsBody({ repCode, stock, title })
+  const phone = displayPhone || 'us'
+  const xText = `${title} — ${priceText} • ${milesText}. Text ${phone}: ${friendly}`
   return {
     facebookInstagram:
       `${title}\n` +
       `${priceText} • ${milesText}\n` +
-      `Now at ${dealerName}. Text ${textHint} to ${displayPhone} for photos & availability.\n\n` +
+      `Now at ${dealerName}.\n` +
+      `Text ${phone}:\n${friendly}\n\n` +
       tags,
     x: xText.length > 240 ? `${xText.slice(0, 237).trimEnd()}...` : xText,
     tiktok:
       `Just landed: ${title}\n` +
       `${priceText} • ${milesText}\n` +
-      `Text ${textHint} to ${displayPhone} before it's gone.\n` +
+      `Text ${phone}:\n${friendly}\n` +
       `${tags} #CarTok`,
     youtube:
       `${title} | ${dealerName}\n\n` +
       `Price: ${priceText}\n` +
       `Mileage: ${milesText}\n` +
       `Stock: ${stock}\n\n` +
-      `Text ${textHint} to ${displayPhone} for photos, availability, or to book a test drive.\n\n` +
+      `Text ${phone}:\n${friendly}\n\n` +
       tags,
   }
-}
-
-function captionText(value) {
-  if (Array.isArray(value)) return textValue(value[0])
-  return textValue(value)
 }
 
 function buildKit({ dealerName, rawPhone, mode, cars, repCode = '' }) {
@@ -145,7 +178,7 @@ function buildKit({ dealerName, rawPhone, mode, cars, repCode = '' }) {
   const displayPhone = formatDisplayPhone(phoneE164)
   const name = dealerName || 'This dealership'
   const code = String(repCode || '').trim().toUpperCase()
-  const universalBody = smsBodyFor({ repCode: code })
+  const universalBody = friendlySmsBody({ repCode: code })
   const universalLink = phoneE164 ? smsLink(phoneE164, universalBody) : ''
 
   return {
@@ -154,10 +187,11 @@ function buildKit({ dealerName, rawPhone, mode, cars, repCode = '' }) {
     phoneE164,
     displayPhone,
     repCode: code,
+    bioText: universalBody,
     universalSmsLink: universalLink,
     universalQrCodeUrl: universalLink ? qrCodeUrl(universalLink) : '',
     universalCaption: phoneE164
-      ? `Shopping for your next car at ${name}? Text ${universalBody} to ${displayPhone} for live deals, photos & availability.`
+      ? `Shopping for your next car at ${name}?\nText ${displayPhone}:\n${universalBody}`
       : '',
     vehicles: (cars || [])
       .map((car, index) => {
@@ -166,7 +200,7 @@ function buildKit({ dealerName, rawPhone, mode, cars, repCode = '' }) {
         const title = titleOf(car)
         const priceText = priceTextOf(car)
         const milesText = milesTextOf(car)
-        const body = smsBodyFor({ repCode: code, stock })
+        const body = friendlySmsBody({ repCode: code, stock, title })
         const link = phoneE164 ? smsLink(phoneE164, body) : ''
         return {
           id: textValue(car.id) || `billboard_${index}`,
@@ -177,7 +211,12 @@ function buildKit({ dealerName, rawPhone, mode, cars, repCode = '' }) {
           milesText,
           photoUrl: photoOf(car),
           smsDeepLink: link,
+          smsBody: body,
           qrCodeUrl: link ? qrCodeUrl(link) : '',
+          bioLink: '',
+          bioText: '',
+          squareImageUrl: '',
+          storyImageUrl: '',
           captions: captionsFor({
             dealerName: name,
             displayPhone,
@@ -194,7 +233,7 @@ function buildKit({ dealerName, rawPhone, mode, cars, repCode = '' }) {
   }
 }
 
-function mapServerKit(payload) {
+function mapServerKit(payload, { repCode: requestedRepCode = '' } = {}) {
   const nested =
     payload?.billboardKit ||
     payload?.data?.billboardKit ||
@@ -214,22 +253,98 @@ function mapServerKit(payload) {
   const phoneE164 = normalizeE164(data.phone || data.e164Phone || data.phoneE164 || '')
   const displayPhone = formatDisplayPhone(phoneE164) || textValue(data.displayPhone || data.display_phone)
   const dealerName = textValue(data.dealerName || data.dealership_name || data.dealershipName || data.name)
-  const universalLink =
-    textValue(universal.sms_deep_link || universal.smsDeepLink || data.universalSmsLink || data.universal_sms_link) ||
-    (phoneE164 ? smsLink(phoneE164, 'VIP') : '')
+
+  let dealerId = textValue(
+    data.dealerId || data.dealer_id || data.dealershipId || data.dealership_id,
+  )
+  if (!dealerId) {
+    const sampleUrl = textValue(
+      vehicles[0]?.squareImageUrl ||
+        vehicles[0]?.square_image_url ||
+        vehicles[0]?.storyImageUrl ||
+        vehicles[0]?.story_image_url ||
+        data.bioLink ||
+        data.bio_link ||
+        universal.bioLink ||
+        universal.bio_link,
+    )
+    const fromPath = sampleUrl.match(/\/(?:api\/dealership|r)\/([^/?#]+)/i)
+    if (fromPath?.[1]) dealerId = decodeURIComponent(fromPath[1])
+  }
+
+  const repCodeHint = (
+    textValue(requestedRepCode) ||
+    textValue(data.repCode || data.rep_code)
+  ).toUpperCase()
+  const reps = Array.isArray(data.reps) ? data.reps : []
+  const matchedRep =
+    reps.find((rep) => {
+      const code = textValue(rep?.code || rep?.repCode || rep?.rep_code).toUpperCase()
+      return code && code === repCodeHint
+    }) ||
+    reps.find((rep) => textValue(rep?.bioLink || rep?.bio_link || rep?.bioText || rep?.bio_text)) ||
+    null
+
+  const bioLink = vehicleImageUrl(
+    textValue(
+      data.bioLink ||
+        data.bio_link ||
+        matchedRep?.bioLink ||
+        matchedRep?.bio_link ||
+        universal.bioLink ||
+        universal.bio_link,
+    ),
+  )
+  const rawBioText = textValue(
+    data.bioText ||
+      data.bio_text ||
+      matchedRep?.bioText ||
+      matchedRep?.bio_text ||
+      universal.bioText ||
+      universal.bio_text,
+  )
+  const friendlyUniversal = friendlySmsBody({ repCode: repCodeHint })
+  const bioText =
+    rawBioText && !isLegacySmsText(rawBioText) ? rawBioText : friendlyUniversal
+
+  const serverUniversalLink = textValue(
+    universal.sms_deep_link ||
+      universal.smsDeepLink ||
+      data.universalSmsLink ||
+      data.universal_sms_link,
+  )
+  const serverUniversalBody = smsBodyFromDeepLink(serverUniversalLink)
+  const universalSmsLink =
+    phoneE164 &&
+    (!serverUniversalLink || isLegacySmsText(serverUniversalBody) || !serverUniversalBody)
+      ? smsLink(phoneE164, friendlyUniversal)
+      : serverUniversalLink ||
+        (phoneE164 ? smsLink(phoneE164, friendlyUniversal) : '')
+
+  const serverCaption = captionText(
+    universal.caption || data.universalCaption || data.universal_caption,
+  )
+  const universalCaption =
+    serverCaption && !isLegacySmsText(serverCaption)
+      ? serverCaption
+      : phoneE164 || displayPhone
+        ? `Shopping for your next car at ${dealerName || 'this dealership'}?\nText ${displayPhone || 'us'}:\n${friendlyUniversal}`
+        : serverCaption
 
   return {
     dealerName: dealerName || 'This dealership',
+    dealerId,
     mode: textValue(data.mode) || (phoneE164 ? 'ai_sms_live' : 'no_phone'),
     phoneE164,
     displayPhone,
-    universalSmsLink: universalLink,
+    bioLink,
+    bioText,
+    repCode: repCodeHint,
+    universalSmsLink,
     universalQrCodeUrl:
       textValue(universal.qr_code_url || universal.qrCodeUrl || data.universalQrCodeUrl || data.universal_qr_code_url) ||
-      (universalLink ? qrCodeUrl(universalLink) : ''),
-    universalCaption: phoneE164
-      ? `Shopping for your next car at ${dealerName || 'this dealership'}? Text VIP to ${displayPhone} for live deals, photos & availability.`
-      : captionText(universal.caption || data.universalCaption || data.universal_caption),
+      (universalSmsLink ? qrCodeUrl(universalSmsLink) : ''),
+    universalCaption,
     totalVehicles: Number(data.total_vehicles ?? data.pagination?.total ?? vehicles.length) || 0,
     pagination: {
       page: Number(data.pagination?.page) || 1,
@@ -251,10 +366,18 @@ function mapServerKit(payload) {
       .map((car, index) => {
         const captions = car.captions || {}
         const stock = textValue(car.stock_number || car.stockNumber).toUpperCase()
-        const link = textValue(car.sms_deep_link || car.smsDeepLink)
+        const serverLink = textValue(car.sms_deep_link || car.smsDeepLink)
         const title = textValue(car.title || car.vehicle)
         const priceText = captionText(car.priceText || car.price_text)
         const milesText = captionText(car.milesText || car.miles_text)
+        const code =
+          textValue(car.repCode || car.rep_code).toUpperCase() || repCodeHint || 'DEALER'
+        const friendlyBody = friendlySmsBody({ repCode: code, stock, title })
+        const linkBody = smsBodyFromDeepLink(serverLink)
+        const smsDeepLink =
+          phoneE164 && (!serverLink || isLegacySmsText(linkBody))
+            ? smsLink(phoneE164, friendlyBody)
+            : serverLink || (phoneE164 ? smsLink(phoneE164, friendlyBody) : '')
         const styled = captionsFor({
           dealerName: dealerName || 'This dealership',
           displayPhone,
@@ -262,6 +385,7 @@ function mapServerKit(payload) {
           title,
           priceText,
           milesText,
+          repCode: code,
           ...makeModelOf(car, title),
         })
         return {
@@ -272,13 +396,30 @@ function mapServerKit(payload) {
           priceText,
           milesText,
           photoUrl: vehicleImageUrl(captionText(car.photo_url || car.photoUrl)),
-          smsDeepLink: link,
-          qrCodeUrl: textValue(car.qr_code_url || car.qrCodeUrl) || (link ? qrCodeUrl(link) : ''),
+          smsDeepLink,
+          smsBody: friendlyBody,
+          qrCodeUrl:
+            textValue(car.qr_code_url || car.qrCodeUrl) ||
+            (smsDeepLink ? qrCodeUrl(smsDeepLink) : ''),
+          bioLink: textValue(car.bioLink || car.bio_link),
+          bioText: textValue(car.bioText || car.bio_text),
+          squareImageUrl: vehicleImageUrl(
+            captionText(car.squareImageUrl || car.square_image_url),
+          ),
+          storyImageUrl: vehicleImageUrl(
+            captionText(car.storyImageUrl || car.story_image_url),
+          ),
           captions: {
-            facebookInstagram: styled.facebookInstagram || captionText(captions.facebook_instagram || captions.facebookInstagram),
-            x: styled.x || captionText(captions.x || captions.twitter),
-            tiktok: styled.tiktok || captionText(captions.tiktok),
-            youtube: styled.youtube || captionText(captions.youtube_community || captions.youtube),
+            facebookInstagram: pickCaption(
+              captions.facebook_instagram || captions.facebookInstagram,
+              styled.facebookInstagram,
+            ),
+            x: pickCaption(captions.x || captions.twitter, styled.x),
+            tiktok: pickCaption(captions.tiktok, styled.tiktok),
+            youtube: pickCaption(
+              captions.youtube_community || captions.youtube,
+              styled.youtube,
+            ),
           },
         }
       })
@@ -311,7 +452,7 @@ export async function getBillboardKit({
 
   try {
     const payload = await apiRequest(`/api/dealership/billboard-kit?${params.toString()}`)
-    const kit = mapServerKit(payload)
+    const kit = mapServerKit(payload, { repCode: code })
     if (kit) return { ...kit, repCode: code || kit.repCode || '' }
   } catch {
     // Billboard route is not on the server yet. Build the kit from live data.
@@ -359,6 +500,11 @@ export async function getBillboardKit({
   }
 }
 
-const billboardService = { getBillboardKit, normalizeE164, formatDisplayPhone }
+const billboardService = {
+  getBillboardKit,
+  normalizeE164,
+  formatDisplayPhone,
+  friendlySmsBody,
+}
 
 export default billboardService

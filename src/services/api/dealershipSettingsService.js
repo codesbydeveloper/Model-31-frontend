@@ -28,6 +28,9 @@ function mapSettings(raw) {
     crmAutoSync: boolValue(source.crmAutoSync, true),
     appointmentReminders: boolValue(source.appointmentReminders, true),
     afterHoursRouting: boolValue(source.afterHoursRouting, false),
+    oemLegalDisclaimer: String(
+      source.oemLegalDisclaimer ?? source.oem_legal_disclaimer ?? '',
+    ),
   }
 }
 
@@ -42,6 +45,15 @@ export async function updateDealershipSettings(settings) {
     body: mapSettings(settings),
   })
   return mapSettings(unwrapRecord(payload) || settings)
+}
+
+/** Step 9 — partial PUT so other settings fields are not wiped. */
+export async function updateOemLegalDisclaimer(oemLegalDisclaimer) {
+  const payload = await apiRequest('/api/dealership/settings', {
+    method: 'PUT',
+    body: { oemLegalDisclaimer: String(oemLegalDisclaimer ?? '') },
+  })
+  return mapSettings(unwrapRecord(payload))
 }
 
 function textValue(value) {
@@ -86,7 +98,26 @@ function mapSmsAccount(raw) {
       source.serviceInboundEmail || source.service_inbound_email,
     ),
     timezone: textValue(source.timezone || source.dealership_timezone) || 'America/New_York',
-    carrierProfileId: textValue(source.carrierProfileId || source.carrier_profile_id),
+    profileAppId: textValue(
+      source.profileAppId ||
+        source.profile_app_id ||
+        source.carrierProfileId ||
+        source.carrier_profile_id ||
+        source.appId ||
+        source.app_id ||
+        source.profileId ||
+        source.profile_id,
+    ),
+    carrierProfileId: textValue(
+      source.profileAppId ||
+        source.profile_app_id ||
+        source.carrierProfileId ||
+        source.carrier_profile_id ||
+        source.appId ||
+        source.app_id ||
+        source.profileId ||
+        source.profile_id,
+    ),
     legalName: textValue(
       source.legalName || source.legal_name || source.dealership?.legalName || source.dealership?.legal_name,
     ),
@@ -129,8 +160,12 @@ export async function updateDealershipSmsAccount(form = {}) {
     body.phoneNumber = textValue(form.phoneNumber).replace(/\s/g, '')
   }
   if (form.timezone != null) body.timezone = form.timezone
-  if (form.carrierProfileId !== undefined) {
-    body.carrierProfileId = textValue(form.carrierProfileId) || null
+  if (form.profileAppId !== undefined || form.carrierProfileId !== undefined) {
+    const profileAppId = textValue(
+      form.profileAppId !== undefined ? form.profileAppId : form.carrierProfileId,
+    )
+    body.profileAppId = profileAppId || null
+    body.carrierProfileId = profileAppId || null
   }
   if (form.managerMobile != null) {
     body.managerMobile = textValue(form.managerMobile).replace(/\s/g, '')
@@ -229,6 +264,7 @@ export async function onboardEmailOnly(form) {
 const dealershipSettingsService = {
   getDealershipSettings,
   updateDealershipSettings,
+  updateOemLegalDisclaimer,
   getDealershipSmsAccount,
   updateDealershipSmsAccount,
   updateDealershipLegalName,

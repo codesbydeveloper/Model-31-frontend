@@ -23,15 +23,38 @@ const SEARCH_DEBOUNCE_MS = 400
 
 function channelBadge(channel) {
   const value = String(channel || '').toLowerCase()
-  if (value === 'sms') return { variant: 'ready', label: 'SMS' }
+  if (value === 'sms' || value.includes('sms') || value.includes('text')) {
+    return { variant: 'ready', label: 'SMS' }
+  }
+  if (value === 'voice' || value.includes('voice') || value.includes('call')) {
+    return { variant: 'warn', label: 'Voice' }
+  }
   return { variant: 'pending', label: 'Email' }
+}
+
+function tierBadge(thread) {
+  const tier = String(thread?.buyerTier || thread?.tierBadge || 'REGULAR').toUpperCase()
+  if (tier.includes('ADVOCATE')) {
+    return {
+      variant: 'pending',
+      label: thread?.tierLabel || '🟣 ADVOCATE',
+    }
+  }
+  return {
+    variant: 'neutral',
+    label: thread?.tierLabel || '🔵 REGULAR',
+  }
 }
 
 function senderLabel(sender, channel) {
   const value = String(sender || '').toUpperCase()
   if (value.includes('CUSTOMER') || value.includes('BUYER')) return 'Buyer'
   if (value === 'STAFF' || value === 'HUMAN') return 'Staff'
-  if (value === 'AI') return channel === 'sms' ? 'AI text' : 'AI email'
+  if (value === 'AI') {
+    if (channel === 'sms') return 'AI text'
+    if (channel === 'voice') return 'AI voice'
+    return 'AI email'
+  }
   return sender || 'Message'
 }
 
@@ -54,6 +77,7 @@ export default function DealershipConversationsPage() {
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [takeoverBusy, setTakeoverBusy] = useState(false)
+  const [tierBusy, setTierBusy] = useState(false)
   const [selling, setSelling] = useState(false)
   const [reassigning, setReassigning] = useState(false)
   const [draft, setDraft] = useState('')
@@ -127,9 +151,13 @@ export default function DealershipConversationsPage() {
             sourceCode: thread.sourceCode || undefined,
             vipOnLot: thread.vipOnLot,
             onLotBadge: thread.onLotBadge || undefined,
+            buyerTier: thread.buyerTier || undefined,
+            tierBadge: thread.tierBadge || undefined,
+            tierLabel: thread.tierLabel || undefined,
             salespersonName: thread.salespersonName || undefined,
             salespersonId: thread.salespersonId ?? undefined,
             channel: thread.channel || undefined,
+            channelBadge: thread.channelBadge || undefined,
           })
         }
         if (lead) {
@@ -178,6 +206,9 @@ export default function DealershipConversationsPage() {
 
   const optedOut = Boolean(selectedLead?.optedOut || selectedThread?.optedOut)
   const humanTakeover = Boolean(selectedThread?.humanTakeover)
+  const isAdvocate = String(selectedThread?.buyerTier || selectedThread?.tierBadge || '')
+    .toUpperCase()
+    .includes('ADVOCATE')
   const sendDisabled = sending || !draft.trim() || optedOut
 
   const copyNote = async () => {
@@ -210,6 +241,34 @@ export default function DealershipConversationsPage() {
       showToast(err.message || 'Unable to update human takeover.', 'error')
     } finally {
       setTakeoverBusy(false)
+    }
+  }
+
+  const toggleBuyerTier = async (nextAdvocate) => {
+    if (!selectedId || tierBusy) return
+    setTierBusy(true)
+    const nextTier = nextAdvocate ? 'ADVOCATE' : 'REGULAR'
+    try {
+      const result = await dealershipConversationService.setBuyerTier(selectedId, nextTier)
+      patchThread(selectedId, {
+        buyerTier: result.buyerTier,
+        tierBadge: result.tierBadge,
+        tierLabel: result.tierLabel,
+      })
+      showToast(
+        result.message ||
+          (result.buyerTier === 'ADVOCATE'
+            ? 'Buyer set to ADVOCATE.'
+            : 'Buyer set to REGULAR.'),
+      )
+    } catch (err) {
+      if (err?.status === 403) {
+        showToast('Only a manager can change buyer tier.', 'error')
+      } else {
+        showToast(err.message || 'Unable to update buyer tier.', 'error')
+      }
+    } finally {
+      setTierBusy(false)
     }
   }
 
@@ -345,7 +404,7 @@ export default function DealershipConversationsPage() {
           description={
             debouncedSearch
               ? 'No threads match that search.'
-              : 'SMS and email conversations will appear here.'
+              : 'SMS, email, and voice conversations will appear here.'
           }
         />
       ) : (
@@ -354,7 +413,8 @@ export default function DealershipConversationsPage() {
           <Card className="max-h-[70vh] overflow-y-auto p-0">
             <ul>
               {threads.map((thread) => {
-                const badge = channelBadge(thread.channel)
+                const badge = channelBadge(thread.channel || thread.channelBadge)
+                const tier = tierBadge(thread)
                 const active = String(thread.id) === String(selectedId)
                 const threadVip = isVip(thread)
                 return (
@@ -376,13 +436,16 @@ export default function DealershipConversationsPage() {
                         </p>
                         <Badge variant={badge.variant}>{badge.label}</Badge>
                       </div>
-                      {threadVip ? (
-                        <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-orange-700">
-                          {thread.onLotBadge || 'VIP ON LOT'}
-                        </p>
-                      ) : null}
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        <Badge variant={tier.variant}>{tier.label}</Badge>
+                        {threadVip ? (
+                          <Badge variant="warn">
+                            🟠 {thread.onLotBadge || 'VIP ON LOT'}
+                          </Badge>
+                        ) : null}
+                      </div>
                       {threadMeta(thread) ? (
-                        <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+                        <p className="mt-1 truncate text-xs text-[var(--text-muted)]">
                           {threadMeta(thread)}
                         </p>
                       ) : null}
@@ -410,9 +473,29 @@ export default function DealershipConversationsPage() {
                       {selectedThread?.customerName || 'Thread'}
                     </p>
                     {selectedThread ? (
-                      <Badge variant={channelBadge(selectedThread.channel).variant}>
-                        {channelBadge(selectedThread.channel).label}
-                      </Badge>
+                      <>
+                        <Badge
+                          variant={
+                            channelBadge(
+                              selectedThread.channel || selectedThread.channelBadge,
+                            ).variant
+                          }
+                        >
+                          {
+                            channelBadge(
+                              selectedThread.channel || selectedThread.channelBadge,
+                            ).label
+                          }
+                        </Badge>
+                        <Badge variant={tierBadge(selectedThread).variant}>
+                          {tierBadge(selectedThread).label}
+                        </Badge>
+                        {isVip(selectedThread) ? (
+                          <Badge variant="warn">
+                            🟠 {selectedThread.onLotBadge || 'VIP ON LOT'}
+                          </Badge>
+                        ) : null}
+                      </>
                     ) : null}
                     {selectedLead ? <ConsentBadge lead={selectedLead} /> : null}
                   </div>
@@ -429,7 +512,7 @@ export default function DealershipConversationsPage() {
                   role="status"
                   className="rounded-[var(--radius-md)] border border-orange-400 bg-orange-50 px-3 py-2 text-sm font-semibold text-orange-800"
                 >
-                  {selectedThread?.onLotBadge || 'VIP ON LOT'} — buyer texted HERE
+                  🟠 {selectedThread?.onLotBadge || 'VIP ON LOT'} — buyer texted HERE
                 </div>
               ) : null}
 
@@ -459,6 +542,20 @@ export default function DealershipConversationsPage() {
                   />
                   <span className="text-xs text-[var(--text-muted)]">
                     {humanTakeover ? 'ON' : 'OFF'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--border-default)] px-2.5 py-1.5">
+                  <span className="text-xs font-medium text-[var(--text-secondary)]">
+                    ADVOCATE
+                  </span>
+                  <Toggle
+                    checked={isAdvocate}
+                    disabled={tierBusy || !selectedId}
+                    onChange={toggleBuyerTier}
+                    aria-label="Buyer tier ADVOCATE"
+                  />
+                  <span className="text-xs text-[var(--text-muted)]">
+                    {isAdvocate ? '🟣 ON' : '🔵 OFF'}
                   </span>
                 </div>
               </div>

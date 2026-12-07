@@ -1,4 +1,5 @@
 import { apiRequest } from './http'
+import { friendlySmsBody } from './billboardService'
 import { mapLead } from './leadService'
 import { mapScript } from './salespersonScriptService'
 import {
@@ -248,6 +249,16 @@ export async function getMyBillboardLink() {
   }
   const raw = extractItem(payload, ['link', 'billboardLink']) || payload?.data || payload
   if (!raw || typeof raw !== 'object') return null
+  const code = textValue(raw.code || raw.repCode || raw.rep_code).toUpperCase()
+  const rawSmsBody = textValue(raw.sms_body || raw.smsBody)
+  const friendlyBody = friendlySmsBody({ repCode: code })
+  const smsBody =
+    rawSmsBody &&
+    !/\bINFO\s+/i.test(rawSmsBody) &&
+    !/\bCode:\s*(REP_|DEALER)/i.test(rawSmsBody)
+      ? rawSmsBody
+      : friendlyBody
+  const smsLink = textValue(raw.sms_link || raw.sms_deep_link || raw.smsLink || raw.copy_text)
   return {
     title: textValue(raw.title) || 'My Social Billboard',
     salespersonId: raw.salespersonId || raw.salesperson_id || '',
@@ -256,12 +267,14 @@ export async function getMyBillboardLink() {
     dealershipName: textValue(raw.dealership_name || raw.dealershipName),
     phone: textValue(raw.phone || raw.display_phone),
     displayPhone: textValue(raw.display_phone || raw.displayPhone || raw.phone),
-    code: textValue(raw.code || raw.repCode || raw.rep_code),
-    repCode: textValue(raw.repCode || raw.code || raw.rep_code),
+    code,
+    repCode: textValue(raw.repCode || raw.code || raw.rep_code).toUpperCase() || code,
     isActive: raw.isActive !== false && raw.is_active !== false && raw.is_active !== 0,
-    smsBody: textValue(raw.sms_body || raw.smsBody),
-    smsLink: textValue(raw.sms_link || raw.sms_deep_link || raw.smsLink || raw.copy_text),
+    smsBody,
+    smsLink,
     qrCodeUrl: textValue(raw.qr_code_url || raw.qrCodeUrl || raw.qr),
+    bioLink: textValue(raw.bioLink || raw.bio_link),
+    bioText: textValue(raw.bioText || raw.bio_text) || friendlyBody,
     leadCount: Number(raw.leadCount ?? raw.lead_count ?? 0) || 0,
   }
 }

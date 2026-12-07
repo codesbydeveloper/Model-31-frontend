@@ -2,8 +2,15 @@ import { useCallback, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { AuthContext } from './auth-context'
 import { login as loginWithApi } from '../services/api/authService'
-import { getDashboardPathForRole, ROLES } from '../data/roles'
+import {
+  DEALERSHIP_INBOX_PATH,
+  DEALERSHIP_SETTINGS_PATH,
+  getDashboardPathForRole,
+  isDealershipSetupComplete,
+  ROLES,
+} from '../data/roles'
 import { DEMO_ROLE_USERS } from '../data/demoServiceRoles'
+import dealershipSettingsService from '../services/api/dealershipSettingsService'
 
 const AUTH_STORAGE_KEY = 'model31_auth'
 const ROOFTOP_BACKUP_KEY = 'model31_rooftop_backup'
@@ -102,11 +109,25 @@ export function AuthProvider({ children }) {
     setUser(result.user)
     setToken(result.token || null)
 
+    let redirectTo = getDashboardPathForRole(result.user.role)
+
+    // Step 6: Dealership Admin — setup done → Inbox; not set up → Settings
+    if (result.user.role === ROLES.DEALERSHIP_ADMIN) {
+      try {
+        const sms = await dealershipSettingsService.getDealershipSmsAccount()
+        redirectTo = isDealershipSetupComplete(sms)
+          ? DEALERSHIP_INBOX_PATH
+          : DEALERSHIP_SETTINGS_PATH
+      } catch {
+        redirectTo = DEALERSHIP_SETTINGS_PATH
+      }
+    }
+
     return {
       success: true,
       user: result.user,
       token: result.token || null,
-      redirectTo: getDashboardPathForRole(result.user.role),
+      redirectTo,
     }
   }, [])
 

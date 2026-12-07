@@ -7,27 +7,47 @@ function boolFlag(value) {
   return value === 1 || value === '1' || String(value).toLowerCase() === 'true'
 }
 
-function channelOf(raw, lead = {}) {
+function channelOf(raw, lead = {}, badges = {}) {
   const value = textValue(
-    raw.channel ||
+    raw.channelBadge ||
+      badges.channel ||
+      raw.channel ||
       raw.messageChannel ||
       raw.message_channel ||
       lead.channel ||
       raw.type ||
       raw.threadType,
   ).toLowerCase()
+  if (value.includes('voice') || value.includes('call') || value.includes('phone')) return 'voice'
   if (value.includes('sms') || value.includes('text')) return 'sms'
   if (value.includes('email') || value.includes('mail')) return 'email'
   // Infer from contact fields when channel missing
   if (raw.phone || lead.customerPhone || lead.phone) {
     if (!(raw.email || lead.customerEmail || lead.email)) return 'sms'
   }
-  return value === 'sms' || value === 'email' ? value : 'email'
+  if (value === 'sms' || value === 'email' || value === 'voice') return value
+  return 'email'
+}
+
+function tierOf(raw, lead = {}, badges = {}) {
+  const rawTier = textValue(
+    raw.buyerTier ||
+      raw.buyer_tier ||
+      raw.tierBadge ||
+      raw.tier_badge ||
+      badges.tier ||
+      lead.buyerTier ||
+      lead.buyer_tier ||
+      lead.tier,
+  ).toUpperCase()
+  if (rawTier.includes('ADVOCATE')) return 'ADVOCATE'
+  return 'REGULAR'
 }
 
 function mapConversation(raw) {
   if (!raw || typeof raw !== 'object') return null
   const lead = raw.lead && typeof raw.lead === 'object' ? raw.lead : {}
+  const badges = raw.badges && typeof raw.badges === 'object' ? raw.badges : {}
   const sourceCode = textValue(
     raw.sourceCode || raw.source_code || lead.sourceCode || lead.source_code,
   ).toUpperCase()
@@ -36,11 +56,26 @@ function mapConversation(raw) {
       raw.vip_on_lot ??
       raw.onLot ??
       raw.on_lot ??
+      badges.vipOnLot ??
+      badges.vip_on_lot ??
       lead.vipOnLot ??
       lead.onLot ??
       lead.on_lot,
   )
-  const onLotBadge = textValue(raw.onLotBadge || raw.on_lot_badge || (vipOnLot ? 'VIP ON LOT' : ''))
+  const onLotBadge = textValue(
+    raw.onLotBadge ||
+      raw.on_lot_badge ||
+      badges.onLotBadge ||
+      (vipOnLot ? 'VIP ON LOT' : ''),
+  )
+  const buyerTier = tierOf(raw, lead, badges)
+  const tierLabel = textValue(
+    raw.tierLabel ||
+      raw.tier_label ||
+      badges.tierLabel ||
+      (buyerTier === 'ADVOCATE' ? '🟣 ADVOCATE' : '🔵 REGULAR'),
+  )
+  const channel = channelOf(raw, lead, badges)
 
   return {
     id: raw.leadId || raw.id || raw._id || lead.id,
@@ -55,7 +90,11 @@ function mapConversation(raw) {
     vehicle: textValue(raw.vehicle || lead.vehicle),
     source: textValue(raw.source || lead.source),
     lastMessage: textValue(raw.lastMessage || raw.last_message || raw.preview || raw.message),
-    channel: channelOf(raw, lead),
+    channel,
+    channelBadge: textValue(raw.channelBadge || badges.channel) || channel,
+    buyerTier,
+    tierBadge: buyerTier,
+    tierLabel: tierLabel || (buyerTier === 'ADVOCATE' ? '🟣 ADVOCATE' : '🔵 REGULAR'),
     copyNote: textValue(
       raw.copyNote || raw.copy_note || raw.summary || raw.noteSummary || raw.note_summary,
     ),
@@ -80,7 +119,9 @@ function mapConversation(raw) {
       lead.salespersonId ||
       lead.salesperson?.id ||
       null,
-    optedOut: boolFlag(raw.optedOut ?? raw.opted_out ?? lead.optedOut ?? lead.opted_out),
+    optedOut: boolFlag(
+      raw.optedOut ?? raw.opted_out ?? lead.optedOut ?? lead.opted_out,
+    ),
     tcpaConsentStatus: boolFlag(
       raw.tcpaConsentStatus ??
         raw.tcpa_consent_status ??
@@ -97,13 +138,17 @@ function mapMessage(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null
   const sender = textValue(raw.senderType || raw.sender || raw.from || 'AI')
   const channel = textValue(raw.channel || raw.messageChannel || raw.message_channel).toLowerCase()
+  let normalized = ''
+  if (channel.includes('voice') || channel.includes('call')) normalized = 'voice'
+  else if (channel.includes('sms') || channel.includes('text')) normalized = 'sms'
+  else if (channel.includes('email') || channel.includes('mail')) normalized = 'email'
   return {
     id: raw.id || raw._id || `msg_${index}`,
     sender,
     senderType: sender,
     text: textValue(raw.message || raw.text || raw.body),
     timestamp: formatStamp(raw.createdAt || raw.timestamp || raw.time),
-    channel: channel.includes('sms') ? 'sms' : channel.includes('email') ? 'email' : '',
+    channel: normalized,
   }
 }
 
@@ -129,9 +174,15 @@ export async function getDealershipConversations(search = '') {
 }
 
 export async function getDealershipConversation(leadId, search = '') {
-  const payload = await apiRequest(
-    `/api/dealership/conversations/${encodeURIComponent(leadId)}${searchQuery(search)}`,
-  )
+  const id = encodeURIComponent(leadId)
+  const query = searchQuery(search)
+  let payload
+  try {
+    payload = await apiRequest(`/api/dealership/inbox/${id}${query}`)
+  } catch (err) {
+    if (err?.status !== 404) throw err
+    payload = await apiRequest(`/api/dealership/conversations/${id}${query}`)
+  }
   const item = extractItem(payload, ['conversation', 'thread'])
   const record = item && !Array.isArray(item) ? item : payload?.data || payload
   const messages = Array.isArray(item)
@@ -184,11 +235,72 @@ export async function setHumanTakeover(leadId, humanTakeover) {
   throw lastError
 }
 
+function mapBuyerTierResult(payload, fallbackTier = 'REGULAR') {
+  const item =
+    extractItem(payload, ['lead', 'conversation', 'thread', 'data']) ||
+    (payload?.data && typeof payload.data === 'object' ? payload.data : payload)
+  const badges = item?.badges && typeof item.badges === 'object' ? item.badges : {}
+  const hasExplicitTier = Boolean(
+    textValue(
+      item?.buyerTier ||
+        item?.buyer_tier ||
+        item?.tierBadge ||
+        item?.tier_badge ||
+        badges.tier ||
+        badges.tierLabel,
+    ),
+  )
+  const buyerTier = hasExplicitTier ? tierOf(item || {}, {}, badges) : fallbackTier
+  const tierLabel = textValue(
+    item?.tierLabel ||
+      item?.tier_label ||
+      badges.tierLabel ||
+      (buyerTier === 'ADVOCATE' ? '🟣 ADVOCATE' : '🔵 REGULAR'),
+  )
+  return {
+    buyerTier,
+    tierBadge: textValue(item?.tierBadge || item?.tier_badge || badges.tier) || buyerTier,
+    tierLabel: tierLabel || (buyerTier === 'ADVOCATE' ? '🟣 ADVOCATE' : '🔵 REGULAR'),
+    message: textValue(payload?.message || item?.message),
+  }
+}
+
+/**
+ * Step 13 — manager only. Salesperson gets 403.
+ * PATCH leads|conversations|inbox .../buyer-tier
+ */
+export async function setBuyerTier(leadId, buyerTier) {
+  const id = encodeURIComponent(leadId)
+  const nextTier = String(buyerTier || 'REGULAR').toUpperCase().includes('ADVOCATE')
+    ? 'ADVOCATE'
+    : 'REGULAR'
+  const body = { buyerTier: nextTier }
+  const attempts = [
+    `/api/dealership/leads/${id}/buyer-tier`,
+    `/api/dealership/conversations/${id}/buyer-tier`,
+    `/api/dealership/inbox/${id}/buyer-tier`,
+  ]
+
+  let lastError
+  for (const path of attempts) {
+    try {
+      const payload = await apiRequest(path, { method: 'PATCH', body })
+      return mapBuyerTierResult(payload, nextTier)
+    } catch (err) {
+      lastError = err
+      if (err?.status === 403) throw err
+      if (err?.status !== 404) throw err
+    }
+  }
+  throw lastError
+}
+
 const dealershipConversationService = {
   getDealershipConversations,
   getDealershipConversation,
   sendDealershipMessage,
   setHumanTakeover,
+  setBuyerTier,
 }
 
 export default dealershipConversationService

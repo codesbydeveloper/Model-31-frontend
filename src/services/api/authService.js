@@ -22,6 +22,14 @@ function mapUser(raw, fallbackEmail) {
   const email = raw.email || fallbackEmail
   const role = normalizeRole(raw.role || raw.roleName)
 
+  const dealershipId =
+    raw.dealershipId ||
+    raw.dealership_id ||
+    (raw.dealership && typeof raw.dealership === 'object'
+      ? raw.dealership.id || raw.dealership._id
+      : null) ||
+    null
+
   return {
     id: raw.id || raw._id || raw.userId || email,
     name: name || email,
@@ -30,6 +38,7 @@ function mapUser(raw, fallbackEmail) {
     avatar: raw.avatar || initialsFromName(name || email),
     status: String(raw.status || 'active').toLowerCase(),
     dealership: dealershipName(raw.dealership || raw.dealershipName),
+    dealershipId,
     salespersonId: raw.salespersonId || raw.salesperson_id || null,
   }
 }

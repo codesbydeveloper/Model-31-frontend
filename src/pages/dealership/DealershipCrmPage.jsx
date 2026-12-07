@@ -1,13 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Car, Download, FileSpreadsheet, Receipt, Upload, Users, X } from 'lucide-react'
+import {
+  Car,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  Receipt,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react'
 import PageHeader from '../../components/layout/PageHeader'
 import Breadcrumbs from '../../components/layout/Breadcrumbs'
 import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
 import Modal from '../../components/common/Modal'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
+import EmptyState from '../../components/ui/EmptyState'
 import { useToast } from '../../hooks/useToast'
 import dealershipCrmService from '../../services/api/dealershipCrmService'
+
+const SOLD_LOG_PAGE_SIZE = 50
 
 const BLOCK_ICONS = {
   inventory: Car,
@@ -210,6 +223,129 @@ function RowReportCard({ title, report, onDismiss }) {
   )
 }
 
+function VerifiedSoldCarsCard({
+  rows,
+  loading,
+  exporting,
+  page,
+  totalPages,
+  total,
+  totalFee = '',
+  onExport,
+  onPrev,
+  onNext,
+}) {
+  return (
+    <Card padding={false} className="overflow-hidden">
+      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]">
+              <Receipt size={20} />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+                Verified Sold Cars
+              </h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Read-only $31 attribution log for this dealership. One VIN = one fee.
+                {totalFee ? (
+                  <span className="ml-1 font-medium text-[var(--text-primary)]">
+                    Total fees: {totalFee}
+                  </span>
+                ) : null}
+              </p>
+            </div>
+          </div>
+        </div>
+        <Button
+          variant="secondary"
+          className="shrink-0 self-end sm:self-start"
+          disabled={exporting || loading || total === 0}
+          onClick={onExport}
+        >
+          <Download size={16} />
+          {exporting ? 'Exporting…' : 'Export Sold Log CSV'}
+        </Button>
+      </div>
+
+      <div className="border-t border-[var(--border-default)]">
+        {loading ? (
+          <div className="flex justify-center py-10">
+            <LoadingSpinner label="Loading sold cars…" />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="px-5 py-8 sm:px-6">
+            <EmptyState
+              icon={Receipt}
+              title="No verified sold cars yet"
+              description="When a car is marked sold (button, Sold CSV, email, or SOLD text), it shows here once."
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-[var(--bg-app)] text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                <tr>
+                  <th className="whitespace-nowrap px-5 py-3 sm:px-6">Sold Date</th>
+                  <th className="whitespace-nowrap px-3 py-3">Buyer Name</th>
+                  <th className="whitespace-nowrap px-3 py-3">Phone</th>
+                  <th className="whitespace-nowrap px-3 py-3">VIN & Vehicle</th>
+                  <th className="whitespace-nowrap px-3 py-3">Source</th>
+                  <th className="whitespace-nowrap px-5 py-3 text-right sm:px-6">$31 Fee</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="border-t border-[var(--border-default)] text-[var(--text-primary)]"
+                  >
+                    <td className="whitespace-nowrap px-5 py-3 sm:px-6">{row.soldDate}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{row.buyerName}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{row.buyerPhone}</td>
+                    <td className="max-w-[18rem] px-3 py-3">
+                      <p className="font-mono text-xs text-[var(--text-secondary)]">{row.vin}</p>
+                      <p className="truncate text-sm">{row.vehicleTitle}</p>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">{row.source}</td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right font-medium sm:px-6">
+                      {row.feeUsd}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {total > SOLD_LOG_PAGE_SIZE ? (
+        <div className="flex flex-col gap-3 border-t border-[var(--border-default)] px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="text-xs text-[var(--text-secondary)]">
+            Page {page} of {totalPages} · {total} car{total === 1 ? '' : 's'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" disabled={page <= 1 || loading} onClick={onPrev}>
+              <ChevronLeft size={16} />
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={page >= totalPages || loading}
+              onClick={onNext}
+            >
+              Next
+              <ChevronRight size={16} />
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </Card>
+  )
+}
+
 function HubBlockCard({
   block,
   busy,
@@ -280,6 +416,17 @@ export default function DealershipCrmPage({ readOnly = false }) {
   const [busyKey, setBusyKey] = useState('')
   const [uploadTarget, setUploadTarget] = useState('')
   const [reports, setReports] = useState({})
+  const [soldRows, setSoldRows] = useState([])
+  const [soldLoading, setSoldLoading] = useState(true)
+  const [soldExporting, setSoldExporting] = useState(false)
+  const [soldPage, setSoldPage] = useState(1)
+  const [soldTotal, setSoldTotal] = useState(0)
+  const [soldTotalPages, setSoldTotalPages] = useState(1)
+  const [soldTotalFee, setSoldTotalFee] = useState('')
+  const [soldListUrl, setSoldListUrl] = useState('/api/dealership/crm/verified-sold')
+  const [soldExportUrl, setSoldExportUrl] = useState(
+    '/api/dealership/crm/verified-sold/export',
+  )
 
   const fallbackBlocks = [
     {
@@ -287,8 +434,17 @@ export default function DealershipCrmPage({ readOnly = false }) {
       title: 'Inventory',
       summary: 'Cars currently on the lot. Uploaded vehicles show on the Billboard.',
       requiredColumns: ['vin', 'year', 'make', 'model', 'price'],
-      optionalColumns: ['trim', 'mileage', 'color', 'stock_number', 'image_url'],
-      note: '',
+      optionalColumns: [
+        'trim',
+        'mileage',
+        'color',
+        'stock_number',
+        'image_url',
+        'floor_price',
+        'oem_map_price',
+      ],
+      note:
+        'Optional: floor_price (dealer floor / min) and oem_map_price (manufacturer MAP). AI replies never quote below the higher of these; $ prices also append the Settings OEM disclaimer. Sample CSV includes both.',
       samplePath: '/api/dealership/crm/inventory/sample',
       uploadPath: '/api/dealership/crm/inventory/upload',
       sampleFilename: 'sample-inventory.csv',
@@ -329,8 +485,12 @@ export default function DealershipCrmPage({ readOnly = false }) {
   const loadHub = useCallback(async () => {
     setLoading(true)
     try {
-      const hubBlocks = await dealershipCrmService.getCrmHub()
-      setBlocks(hubBlocks?.length ? hubBlocks : fallbackBlocks)
+      const hub = await dealershipCrmService.getCrmHub()
+      const hubBlocks = Array.isArray(hub?.blocks) ? hub.blocks : Array.isArray(hub) ? hub : []
+      setBlocks(hubBlocks.length ? hubBlocks : fallbackBlocks)
+      if (hub?.verifiedSold?.listUrl) setSoldListUrl(hub.verifiedSold.listUrl)
+      if (hub?.verifiedSold?.exportUrl) setSoldExportUrl(hub.verifiedSold.exportUrl)
+      if (hub?.verifiedSold?.totalFee) setSoldTotalFee(hub.verifiedSold.totalFee)
     } catch (err) {
       setBlocks(fallbackBlocks)
       if (err?.status && err.status !== 404) {
@@ -341,10 +501,55 @@ export default function DealershipCrmPage({ readOnly = false }) {
     }
   }, [showToast])
 
+  const loadSoldLog = useCallback(async () => {
+    setSoldLoading(true)
+    try {
+      const result = await dealershipCrmService.getSoldAttributionLog({
+        page: soldPage,
+        limit: SOLD_LOG_PAGE_SIZE,
+        listUrl: soldListUrl,
+      })
+      setSoldRows(result.items || [])
+      setSoldTotal(result.total ?? result.items?.length ?? 0)
+      setSoldTotalPages(Math.max(1, result.totalPages || 1))
+      if (result.totalFee) setSoldTotalFee(result.totalFee)
+      if (result.exportUrl) setSoldExportUrl(result.exportUrl)
+      if (result.page && result.page !== soldPage) {
+        setSoldPage(result.page)
+      }
+    } catch (err) {
+      setSoldRows([])
+      setSoldTotal(0)
+      setSoldTotalPages(1)
+      if (err?.status && err.status !== 404) {
+        showToast(err.message || 'Unable to load Verified Sold Cars.', 'error')
+      }
+    } finally {
+      setSoldLoading(false)
+    }
+  }, [showToast, soldPage, soldListUrl])
+
   useEffect(() => {
     const t = window.setTimeout(() => void loadHub(), 0)
     return () => window.clearTimeout(t)
   }, [loadHub])
+
+  useEffect(() => {
+    const t = window.setTimeout(() => void loadSoldLog(), 0)
+    return () => window.clearTimeout(t)
+  }, [loadSoldLog])
+
+  const exportSoldLog = async () => {
+    setSoldExporting(true)
+    try {
+      await dealershipCrmService.exportSoldAttributionLog(soldExportUrl)
+      showToast('Sold log CSV downloaded.')
+    } catch (err) {
+      showToast(err.message || 'Unable to export the sold log.', 'error')
+    } finally {
+      setSoldExporting(false)
+    }
+  }
 
   const activeBlock = blocks.find((block) => block.id === uploadTarget)
 
@@ -371,6 +576,10 @@ export default function DealershipCrmPage({ readOnly = false }) {
       showToast(toastText)
       setReports((prev) => ({ ...prev, [block.id]: result }))
       setUploadTarget('')
+      if (block.id === 'sold') {
+        if (soldPage === 1) void loadSoldLog()
+        else setSoldPage(1)
+      }
     } catch (err) {
       showToast(err.message || `Unable to upload ${block.title}.`, 'error')
     } finally {
@@ -436,6 +645,19 @@ export default function DealershipCrmPage({ readOnly = false }) {
               />
             </div>
           ))}
+
+          <VerifiedSoldCarsCard
+            rows={soldRows}
+            loading={soldLoading}
+            exporting={soldExporting}
+            page={soldPage}
+            totalPages={soldTotalPages}
+            total={soldTotal}
+            totalFee={soldTotalFee}
+            onExport={() => void exportSoldLog()}
+            onPrev={() => setSoldPage((current) => Math.max(1, current - 1))}
+            onNext={() => setSoldPage((current) => Math.min(soldTotalPages, current + 1))}
+          />
         </div>
       )}
 

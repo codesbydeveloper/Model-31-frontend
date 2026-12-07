@@ -52,6 +52,23 @@ function mapVehicle(raw, index = 0) {
     vehicle: textValue(raw.vehicle) || [year, make, model].filter(Boolean).join(' '),
     price: numberValue(raw.price),
     minPrice: raw.minPrice == null || raw.minPrice === '' ? null : numberValue(raw.minPrice),
+    // Step 14 — floor / MAP used by compliance guard on AI price replies
+    floorPrice: (() => {
+      const value =
+        raw.floorPrice ??
+        raw.floor_price ??
+        raw.minPrice ??
+        raw.min_price
+      return value == null || value === '' ? null : numberValue(value)
+    })(),
+    oemMapPrice: (() => {
+      const value =
+        raw.oemMapPrice ??
+        raw.oem_map_price ??
+        raw.mapPrice ??
+        raw.map_price
+      return value == null || value === '' ? null : numberValue(value)
+    })(),
     daysInStock: numberValue(raw.daysInStock, raw.days),
     photoCount: numberValue(raw.photoCount, raw.photos),
     merchStatus: textValue(raw.merchStatus || raw.status, 'Needs Photos'),

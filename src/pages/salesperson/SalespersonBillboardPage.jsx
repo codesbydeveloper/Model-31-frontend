@@ -9,6 +9,7 @@ import SearchInput from '../../components/common/SearchInput'
 import PageLoader from '../../components/common/PageLoader'
 import EmptyState from '../../components/ui/EmptyState'
 import MySocialBillboardCard from '../../components/salesperson/MySocialBillboardCard'
+import BillboardVehicleShareButtons from '../../components/billboard/BillboardVehicleShareButtons'
 import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../hooks/useToast'
 import billboardService from '../../services/api/billboardService'
@@ -124,7 +125,9 @@ export default function SalespersonBillboardPage() {
   const totalPages = Math.max(1, kit?.pagination?.totalPages || Math.ceil(totalItems / PAGE_SIZE))
   const currentPage = Math.min(Math.max(1, kit?.pagination?.page || page), totalPages)
   const pageStart = (currentPage - 1) * PAGE_SIZE
-  const repCode = myLink?.code || kit?.repCode || ''
+  const repCode = myLink?.code || myLink?.repCode || kit?.repCode || ''
+  const dealerId =
+    kit?.dealerId || myLink?.dealershipId || user?.dealershipId || ''
 
   return (
     <div className="mx-auto w-full max-w-7xl pb-20 md:pb-0">
@@ -135,7 +138,12 @@ export default function SalespersonBillboardPage() {
       />
 
       <div className="mb-4">
-        <MySocialBillboardCard showOpenBillboard={false} />
+        <MySocialBillboardCard
+          showOpenBillboard={false}
+          bioLink={kit?.bioLink || ''}
+          bioText={kit?.bioText || ''}
+          dealerId={kit?.dealerId || myLink?.dealershipId || user?.dealershipId || ''}
+        />
       </div>
 
       {loading ? (
@@ -154,8 +162,8 @@ export default function SalespersonBillboardPage() {
               {repCode ? <Badge variant="neutral">{repCode}</Badge> : null}
             </div>
             <p className="text-sm text-[var(--text-secondary)]">
-              Every car link and QR below opens a text with your code
-              {repCode ? ` (INFO A1023 Code: ${repCode})` : ''}.
+              Every car link and QR below opens a friendly text with your tag
+              {repCode ? ` ([Ref: ${repCode}])` : ''}.
             </p>
           </Card>
 
@@ -249,10 +257,17 @@ export default function SalespersonBillboardPage() {
                           </p>
                         </div>
 
-                        <div className="mt-auto flex flex-wrap gap-2">
+                        <div className="mt-auto grid grid-cols-3 gap-2">
+                          <BillboardVehicleShareButtons
+                            dealerId={dealerId}
+                            repCode={repCode || 'DEALER'}
+                            car={car}
+                            captionText={caption}
+                          />
                           <Button
                             size="sm"
                             variant="secondary"
+                            className="w-full justify-center"
                             disabled={!caption}
                             onClick={() => copy(caption, captionKey)}
                           >
@@ -262,6 +277,7 @@ export default function SalespersonBillboardPage() {
                           <Button
                             size="sm"
                             variant="secondary"
+                            className="w-full justify-center"
                             disabled={!car.smsDeepLink}
                             onClick={() => copy(car.smsDeepLink, linkKey)}
                           >
@@ -269,15 +285,21 @@ export default function SalespersonBillboardPage() {
                             Copy text link
                           </Button>
                           {car.smsDeepLink ? (
-                            <a href={car.smsDeepLink} className="btn btn-sm btn-primary no-underline">
+                            <a
+                              href={car.smsDeepLink}
+                              className="btn btn-sm btn-primary no-underline w-full justify-center"
+                            >
                               <MessageSquareText size={14} />
-                              Text INFO {car.stockNumber}
+                              Open text
                             </a>
-                          ) : null}
+                          ) : (
+                            <span />
+                          )}
                           {car.qrCodeUrl ? (
                             <Button
                               size="sm"
                               variant="secondary"
+                              className="w-full justify-center"
                               disabled={downloadingQr === car.id}
                               onClick={() =>
                                 downloadQr(
@@ -290,7 +312,9 @@ export default function SalespersonBillboardPage() {
                               <Download size={14} />
                               {downloadingQr === car.id ? 'Downloading...' : 'Download QR'}
                             </Button>
-                          ) : null}
+                          ) : (
+                            <span />
+                          )}
                         </div>
                       </div>
                     </Card>
