@@ -62,6 +62,34 @@ function threadMeta(thread) {
   return [thread?.vehicle, thread?.phone || thread?.email].filter(Boolean).join(' · ')
 }
 
+function appointmentLabel(thread) {
+  return (
+    textOrEmpty(thread?.appointmentTime) ||
+    textOrEmpty(thread?.appointment?.label) ||
+    ''
+  )
+}
+
+function humanUntilLabel(thread) {
+  const labeled = textOrEmpty(thread?.humanUntilLabel)
+  if (labeled) return labeled
+  const until = thread?.humanUntil
+  if (!until) return ''
+  const date = new Date(until)
+  if (Number.isNaN(date.getTime())) return ''
+  if (date.getTime() <= Date.now()) return ''
+  return `Human until ${date.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })}`
+}
+
+function textOrEmpty(value) {
+  return String(value || '').trim()
+}
+
 function isVip(thread) {
   return Boolean(thread?.vipOnLot || thread?.onLotBadge)
 }
@@ -148,6 +176,8 @@ export default function DealershipConversationsPage() {
             ...thread,
             copyNote: thread.copyNote || undefined,
             humanTakeover: thread.humanTakeover,
+            humanUntil: thread.humanUntil || undefined,
+            humanUntilLabel: thread.humanUntilLabel || undefined,
             sourceCode: thread.sourceCode || undefined,
             vipOnLot: thread.vipOnLot,
             onLotBadge: thread.onLotBadge || undefined,
@@ -158,6 +188,8 @@ export default function DealershipConversationsPage() {
             salespersonId: thread.salespersonId ?? undefined,
             channel: thread.channel || undefined,
             channelBadge: thread.channelBadge || undefined,
+            appointment: thread.appointment || undefined,
+            appointmentTime: thread.appointmentTime || undefined,
           })
         }
         if (lead) {
@@ -205,7 +237,8 @@ export default function DealershipConversationsPage() {
   }, [selectedId, loadThreadDetail])
 
   const optedOut = Boolean(selectedLead?.optedOut || selectedThread?.optedOut)
-  const humanTakeover = Boolean(selectedThread?.humanTakeover)
+  const humanPauseLabel = humanUntilLabel(selectedThread)
+  const humanTakeover = Boolean(selectedThread?.humanTakeover) || Boolean(humanPauseLabel)
   const isAdvocate = String(selectedThread?.buyerTier || selectedThread?.tierBadge || '')
     .toUpperCase()
     .includes('ADVOCATE')
@@ -449,6 +482,16 @@ export default function DealershipConversationsPage() {
                           {threadMeta(thread)}
                         </p>
                       ) : null}
+                      {appointmentLabel(thread) ? (
+                        <p className="mt-1 truncate text-[11px] text-[var(--text-muted)]">
+                          Appt {appointmentLabel(thread)}
+                        </p>
+                      ) : null}
+                      {humanUntilLabel(thread) ? (
+                        <p className="mt-1 truncate text-[11px] font-medium text-amber-700">
+                          {humanUntilLabel(thread)}
+                        </p>
+                      ) : null}
                       <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">
                         {thread.lastMessage || 'No messages yet'}
                       </p>
@@ -504,6 +547,14 @@ export default function DealershipConversationsPage() {
                       {threadMeta(selectedThread)}
                     </p>
                   ) : null}
+                  {appointmentLabel(selectedThread) ? (
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      Appointment · {appointmentLabel(selectedThread)}
+                    </p>
+                  ) : null}
+                  {humanPauseLabel ? (
+                    <p className="mt-1 text-xs font-medium text-amber-700">{humanPauseLabel}</p>
+                  ) : null}
                 </div>
               </div>
 
@@ -544,6 +595,9 @@ export default function DealershipConversationsPage() {
                     {humanTakeover ? 'ON' : 'OFF'}
                   </span>
                 </div>
+                {humanPauseLabel ? (
+                  <Badge variant="pending">{humanPauseLabel}</Badge>
+                ) : null}
                 <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--border-default)] px-2.5 py-1.5">
                   <span className="text-xs font-medium text-[var(--text-secondary)]">
                     ADVOCATE

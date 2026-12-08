@@ -195,14 +195,16 @@ export default function Sidebar({
             </span>
           </FooterButton>
 
-          <FooterButton
-            collapsed={isCollapsedDesktop}
-            showLabel={!isCollapsedDesktop}
-            title="Settings"
-            onClick={() => go(settingsPath)}
-          >
-            <Settings size={18} strokeWidth={1.75} className="shrink-0" />
-          </FooterButton>
+          {settingsPath ? (
+            <FooterButton
+              collapsed={isCollapsedDesktop}
+              showLabel={!isCollapsedDesktop}
+              title="Settings"
+              onClick={() => go(settingsPath)}
+            >
+              <Settings size={18} strokeWidth={1.75} className="shrink-0" />
+            </FooterButton>
+          ) : null}
 
           <FooterButton
             collapsed={isCollapsedDesktop}

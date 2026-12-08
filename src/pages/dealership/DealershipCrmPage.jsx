@@ -14,11 +14,122 @@ import PageHeader from '../../components/layout/PageHeader'
 import Breadcrumbs from '../../components/layout/Breadcrumbs'
 import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
+import Badge from '../../components/common/Badge'
 import Modal from '../../components/common/Modal'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import EmptyState from '../../components/ui/EmptyState'
 import { useToast } from '../../hooks/useToast'
 import dealershipCrmService from '../../services/api/dealershipCrmService'
+
+function SourceBadge({ label }) {
+  const text = String(label || 'Mark Sold')
+  const upper = text.toUpperCase()
+  const variant =
+    upper.includes('AUTO') || upper.includes('SWAP')
+      ? 'pending'
+      : upper.includes('VOID') || upper.includes('DISPUTE')
+        ? 'error'
+        : 'ready'
+  return <Badge variant={variant}>{text}</Badge>
+}
+
+function PaymentBadge({ status, label }) {
+  const value = String(status || '').toLowerCase()
+  const text = label || '—'
+  if (!value || text === '—') return <span className="text-[var(--text-muted)]">—</span>
+  const variant =
+    value === 'paid'
+      ? 'ready'
+      : value === 'disputed' || value === 'disputed_void'
+        ? 'error'
+        : 'pending'
+  return <Badge variant={variant}>{text}</Badge>
+}
+
+function buyerConfirmedLabel(value) {
+  if (value === true) return 'Yes'
+  if (value === false) return 'No'
+  return '—'
+}
+
+function ProofModal({ open, proof, loading, onClose }) {
+  return (
+    <Modal open={open} onClose={onClose} title="Billing proof" className="!max-w-lg">
+      {loading ? (
+        <div className="flex justify-center py-8">
+          <LoadingSpinner label="Loading proof…" />
+        </div>
+      ) : !proof ? (
+        <p className="text-sm text-[var(--text-secondary)]">No proof available for this VIN.</p>
+      ) : (
+        <div className="space-y-3 text-sm">
+          <div className="flex flex-wrap gap-2">
+            <SourceBadge label={proof.sourceBadge} />
+            <PaymentBadge status={proof.paymentStatus} label={proof.paymentStatusLabel} />
+            {proof.visitType ? <Badge variant="neutral">{proof.visitType}</Badge> : null}
+          </div>
+          <p>
+            <span className="text-[var(--text-muted)]">VIN · </span>
+            <span className="font-mono">{proof.vin}</span>
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Vehicle · </span>
+            {proof.vehicle}
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Visit type · </span>
+            {proof.visitType || '—'}
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Buyer confirmed · </span>
+            {buyerConfirmedLabel(proof.buyerConfirmed)}
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Fee · </span>
+            {proof.feeUsd}
+          </p>
+          {proof.vanishedAt && proof.vanishedAt !== '—' ? (
+            <p>
+              <span className="text-[var(--text-muted)]">Vanished · </span>
+              {proof.vanishedAt}
+            </p>
+          ) : null}
+          {proof.firstAiTouchAt && proof.firstAiTouchAt !== '—' ? (
+            <p>
+              <span className="text-[var(--text-muted)]">First AI chat · </span>
+              {proof.firstAiTouchAt}
+            </p>
+          ) : null}
+          {proof.lastAiTouchAt && proof.lastAiTouchAt !== '—' ? (
+            <p>
+              <span className="text-[var(--text-muted)]">Last AI chat · </span>
+              {proof.lastAiTouchAt}
+            </p>
+          ) : null}
+          {proof.billedAt && proof.billedAt !== '—' ? (
+            <p>
+              <span className="text-[var(--text-muted)]">Billed · </span>
+              {proof.billedAt}
+            </p>
+          ) : null}
+          {proof.fingerprint ? (
+            <div>
+              <p className="text-[var(--text-muted)]">Fingerprint</p>
+              <p className="mt-1 break-all font-mono text-xs text-[var(--text-secondary)]">
+                {proof.fingerprint}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      )}
+      <div className="mt-4 flex justify-end">
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+    </Modal>
+  )
+}
 
 const SOLD_LOG_PAGE_SIZE = 50
 
@@ -234,6 +345,12 @@ function VerifiedSoldCarsCard({
   onExport,
   onPrev,
   onNext,
+  onViewProof,
+  onApprove,
+  onDispute,
+  proofBusyVin = '',
+  actionBusyVin = '',
+  readOnly = false,
 }) {
   return (
     <Card padding={false} className="overflow-hidden">
@@ -248,7 +365,7 @@ function VerifiedSoldCarsCard({
                 Verified Sold Cars
               </h2>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                Read-only $31 attribution log for this dealership. One VIN = one fee.
+                $31 attribution log for this dealership. Pending rows can be Approved or Disputed.
                 {totalFee ? (
                   <span className="ml-1 font-medium text-[var(--text-primary)]">
                     Total fees: {totalFee}
@@ -292,28 +409,96 @@ function VerifiedSoldCarsCard({
                   <th className="whitespace-nowrap px-3 py-3">Phone</th>
                   <th className="whitespace-nowrap px-3 py-3">VIN & Vehicle</th>
                   <th className="whitespace-nowrap px-3 py-3">Source</th>
-                  <th className="whitespace-nowrap px-5 py-3 text-right sm:px-6">$31 Fee</th>
+                  <th className="whitespace-nowrap px-3 py-3">Payment</th>
+                  <th className="whitespace-nowrap px-3 py-3 text-right">$31 Fee</th>
+                  <th className="whitespace-nowrap px-5 py-3 text-right sm:px-6">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    className="border-t border-[var(--border-default)] text-[var(--text-primary)]"
-                  >
-                    <td className="whitespace-nowrap px-5 py-3 sm:px-6">{row.soldDate}</td>
-                    <td className="whitespace-nowrap px-3 py-3">{row.buyerName}</td>
-                    <td className="whitespace-nowrap px-3 py-3">{row.buyerPhone}</td>
-                    <td className="max-w-[18rem] px-3 py-3">
-                      <p className="font-mono text-xs text-[var(--text-secondary)]">{row.vin}</p>
-                      <p className="truncate text-sm">{row.vehicleTitle}</p>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3">{row.source}</td>
-                    <td className="whitespace-nowrap px-5 py-3 text-right font-medium sm:px-6">
-                      {row.feeUsd}
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((row) => {
+                  const busy = actionBusyVin === row.vin
+                  const showPendingActions =
+                    !readOnly && row.isPending && (row.canApprove || row.canDispute)
+                  return (
+                    <tr
+                      key={row.id}
+                      className="border-t border-[var(--border-default)] text-[var(--text-primary)]"
+                    >
+                      <td className="whitespace-nowrap px-5 py-3 sm:px-6">{row.soldDate}</td>
+                      <td className="whitespace-nowrap px-3 py-3">{row.buyerName}</td>
+                      <td className="whitespace-nowrap px-3 py-3">{row.buyerPhone}</td>
+                      <td className="max-w-[18rem] px-3 py-3">
+                        <p className="font-mono text-xs text-[var(--text-secondary)]">{row.vin}</p>
+                        <p className="truncate text-sm">{row.vehicleTitle}</p>
+                        {row.visitType ? (
+                          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                            Visit · {row.visitType}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <SourceBadge label={row.sourceBadge || row.source} />
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <div className="flex flex-col items-start gap-1">
+                          {row.pendingBadge ? (
+                            <Badge variant="pending">{row.pendingBadge}</Badge>
+                          ) : (
+                            <PaymentBadge
+                              status={row.paymentStatus}
+                              label={row.paymentStatusLabel}
+                            />
+                          )}
+                          {row.autoApprovesOn ? (
+                            <span className="text-[11px] text-[var(--text-muted)]">
+                              {row.autoApprovesOn}
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-medium">
+                        {row.feeUsd}
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3 text-right sm:px-6">
+                        <div className="inline-flex flex-col items-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={proofBusyVin === row.vin}
+                            onClick={() => onViewProof?.(row)}
+                          >
+                            {proofBusyVin === row.vin ? <LoadingSpinner size={14} /> : null}
+                            View proof
+                          </Button>
+                          {showPendingActions ? (
+                            <div className="inline-flex flex-wrap justify-end gap-2">
+                              {row.canApprove ? (
+                                <Button
+                                  size="sm"
+                                  disabled={busy}
+                                  onClick={() => onApprove?.(row)}
+                                >
+                                  {busy ? <LoadingSpinner size={14} /> : null}
+                                  Approve
+                                </Button>
+                              ) : null}
+                              {row.canDispute ? (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={busy}
+                                  onClick={() => onDispute?.(row)}
+                                >
+                                  Dispute
+                                </Button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -427,6 +612,11 @@ export default function DealershipCrmPage({ readOnly = false }) {
   const [soldExportUrl, setSoldExportUrl] = useState(
     '/api/dealership/crm/verified-sold/export',
   )
+  const [proofOpen, setProofOpen] = useState(false)
+  const [proofLoading, setProofLoading] = useState(false)
+  const [proofBusyVin, setProofBusyVin] = useState('')
+  const [actionBusyVin, setActionBusyVin] = useState('')
+  const [proof, setProof] = useState(null)
 
   const fallbackBlocks = [
     {
@@ -551,6 +741,88 @@ export default function DealershipCrmPage({ readOnly = false }) {
     }
   }
 
+  const approveSold = async (row) => {
+    if (!row?.vin || actionBusyVin || locked) return
+    setActionBusyVin(row.vin)
+    try {
+      const result = await dealershipCrmService.approveVerifiedSold(row.vin)
+      showToast(result.message || 'Approved — $31 billed.')
+      void loadSoldLog()
+    } catch (err) {
+      showToast(err.message || 'Unable to approve this sale.', 'error')
+    } finally {
+      setActionBusyVin('')
+    }
+  }
+
+  const disputeSold = async (row) => {
+    if (!row?.vin || actionBusyVin || locked) return
+    const reason = window.prompt('Dispute reason', 'not our sale')
+    if (reason == null) return
+    setActionBusyVin(row.vin)
+    try {
+      const result = await dealershipCrmService.disputeVerifiedSold(
+        row.vin,
+        reason.trim() || 'not our sale',
+      )
+      showToast(result.message || 'Disputed — sent to Super Admin.')
+      void loadSoldLog()
+    } catch (err) {
+      showToast(err.message || 'Unable to dispute this sale.', 'error')
+    } finally {
+      setActionBusyVin('')
+    }
+  }
+
+  const viewSoldProof = async (row) => {
+    if (!row?.vin || proofBusyVin) return
+    setProofBusyVin(row.vin)
+    setProofOpen(true)
+
+    const fromRow =
+      row.proof ||
+      (row.fingerprint || row.visitType || row.buyerConfirmed != null
+        ? {
+            vin: row.vin,
+            vehicle: row.vehicleTitle,
+            sourceBadge: row.sourceBadge || row.source,
+            paymentStatus: row.paymentStatus,
+            paymentStatusLabel: row.paymentStatusLabel,
+            fingerprint: row.fingerprint,
+            visitType: row.visitType,
+            buyerConfirmed: row.buyerConfirmed,
+            feeUsd: row.feeUsd,
+          }
+        : null)
+
+    // Show list fields immediately when present (common Mark Sold / ledger rows)
+    if (fromRow) {
+      setProof(fromRow)
+      setProofLoading(false)
+    } else {
+      setProof(null)
+      setProofLoading(true)
+    }
+
+    try {
+      const next = await dealershipCrmService.getVerifiedSoldProof(row.vin, row)
+      if (next) setProof(next)
+    } catch (err) {
+      if (!fromRow) {
+        setProof(null)
+        showToast(
+          err?.status === 404
+            ? 'Proof route 404 — backend needs GET /api/dealership/crm/verified-sold/:vin/proof'
+            : err.message || 'Unable to load billing proof.',
+          'error',
+        )
+      }
+    } finally {
+      setProofLoading(false)
+      setProofBusyVin('')
+    }
+  }
+
   const activeBlock = blocks.find((block) => block.id === uploadTarget)
 
   const downloadSample = async (block) => {
@@ -654,9 +926,15 @@ export default function DealershipCrmPage({ readOnly = false }) {
             totalPages={soldTotalPages}
             total={soldTotal}
             totalFee={soldTotalFee}
+            proofBusyVin={proofBusyVin}
+            actionBusyVin={actionBusyVin}
+            readOnly={locked}
             onExport={() => void exportSoldLog()}
             onPrev={() => setSoldPage((current) => Math.max(1, current - 1))}
             onNext={() => setSoldPage((current) => Math.min(soldTotalPages, current + 1))}
+            onViewProof={(row) => void viewSoldProof(row)}
+            onApprove={(row) => void approveSold(row)}
+            onDispute={(row) => void disputeSold(row)}
           />
         </div>
       )}
@@ -672,6 +950,17 @@ export default function DealershipCrmPage({ readOnly = false }) {
         uploading={Boolean(activeBlock && busyKey === activeBlock.id)}
         onClose={closeUpload}
         onUpload={(file) => void uploadBlock(activeBlock, file)}
+      />
+
+      <ProofModal
+        open={proofOpen}
+        proof={proof}
+        loading={proofLoading}
+        onClose={() => {
+          if (proofLoading) return
+          setProofOpen(false)
+          setProof(null)
+        }}
       />
     </div>
   )

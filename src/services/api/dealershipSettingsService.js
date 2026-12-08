@@ -31,6 +31,14 @@ function mapSettings(raw) {
     oemLegalDisclaimer: String(
       source.oemLegalDisclaimer ?? source.oem_legal_disclaimer ?? '',
     ),
+    // Step 8 — optional domain for email CC → AI pause
+    emailDomain: String(
+      source.emailDomain ??
+        source.email_domain ??
+        source.dealerEmailDomain ??
+        source.dealer_email_domain ??
+        '',
+    ).trim(),
   }
 }
 
@@ -52,6 +60,22 @@ export async function updateOemLegalDisclaimer(oemLegalDisclaimer) {
   const payload = await apiRequest('/api/dealership/settings', {
     method: 'PUT',
     body: { oemLegalDisclaimer: String(oemLegalDisclaimer ?? '') },
+  })
+  return mapSettings(unwrapRecord(payload))
+}
+
+/** Step 8 — optional dealer email domain for collision-guard CC pause. */
+export async function updateEmailDomain(emailDomain) {
+  const value = String(emailDomain ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, '')
+  const payload = await apiRequest('/api/dealership/settings', {
+    method: 'PUT',
+    body: {
+      emailDomain: value,
+      dealerEmailDomain: value,
+    },
   })
   return mapSettings(unwrapRecord(payload))
 }
@@ -265,6 +289,7 @@ const dealershipSettingsService = {
   getDealershipSettings,
   updateDealershipSettings,
   updateOemLegalDisclaimer,
+  updateEmailDomain,
   getDealershipSmsAccount,
   updateDealershipSmsAccount,
   updateDealershipLegalName,

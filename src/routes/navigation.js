@@ -80,6 +80,14 @@ export const ROLE_NAVIGATION = {
       subtitle: 'Rooftop billing · $31',
       description: 'Cars sold, amount owed, webhook health, export CSV, and View Rooftop.',
     },
+    {
+      label: 'Quarantine Queue',
+      path: '/super-admin/inventory/quarantine',
+      icon: AlertTriangle,
+      title: 'Quarantine Queue',
+      subtitle: 'Held inventory rows',
+      description: 'Approve or reject bad / unusual-price CSV rows before they go live.',
+    },
   ],
 
   [ROLES.DEALERSHIP_ADMIN]: [
@@ -107,6 +115,14 @@ export const ROLE_NAVIGATION = {
       title: 'CSV Hub',
       subtitle: 'Inventory · Old leads · Sold',
       description: 'Upload Inventory, Old leads, and Sold CSVs with row reports.',
+    },
+    {
+      label: 'Quarantine Queue',
+      path: '/dealership/inventory/quarantine',
+      icon: AlertTriangle,
+      title: 'Quarantine Queue',
+      subtitle: 'Held inventory rows',
+      description: 'Approve or reject bad / unusual-price CSV rows before they go live.',
     },
     {
       label: 'Billboard',
@@ -515,7 +531,8 @@ export function findNavItemByPath(pathname, role) {
 export function getSettingsPathForRole(role) {
   const settingsItem = getNavForRole(role).find((item) => item.isSettings)
   if (settingsItem) return settingsItem.path
-  return '/settings'
+  // Super Admin (and roles without dealership settings) — no empty placeholder
+  return ''
 }
 
 export function getAllRolePaths() {

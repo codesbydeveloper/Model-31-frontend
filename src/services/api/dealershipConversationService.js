@@ -44,10 +44,55 @@ function tierOf(raw, lead = {}, badges = {}) {
   return 'REGULAR'
 }
 
+function appointmentOf(raw, lead = {}) {
+  const appointment =
+    (raw.appointment && typeof raw.appointment === 'object' ? raw.appointment : null) ||
+    (lead.appointment && typeof lead.appointment === 'object' ? lead.appointment : null) ||
+    null
+  const label = textValue(
+    raw.appointmentTime ||
+      raw.appointment_time ||
+      appointment?.label ||
+      appointment?.appointmentTime ||
+      appointment?.appointment_time ||
+      appointment?.startsAtLabel ||
+      lead.appointmentTime ||
+      lead.appointment_time,
+  )
+  const startsAt =
+    raw.appointmentStartsAt ||
+    raw.appointment_starts_at ||
+    appointment?.startsAt ||
+    appointment?.starts_at ||
+    appointment?.appointmentStartsAt ||
+    appointment?.appointment_starts_at ||
+    lead.appointmentStartsAt ||
+    lead.appointment_starts_at ||
+    null
+  let formatted = label
+  if (!formatted && startsAt) {
+    const date = new Date(startsAt)
+    if (!Number.isNaN(date.getTime())) {
+      formatted = date.toLocaleString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    }
+  }
+  if (!formatted && !startsAt) return null
+  return {
+    label: formatted || '',
+    startsAt: startsAt || null,
+  }
+}
+
 function mapConversation(raw) {
   if (!raw || typeof raw !== 'object') return null
   const lead = raw.lead && typeof raw.lead === 'object' ? raw.lead : {}
   const badges = raw.badges && typeof raw.badges === 'object' ? raw.badges : {}
+  const appointment = appointmentOf(raw, lead)
   const sourceCode = textValue(
     raw.sourceCode || raw.source_code || lead.sourceCode || lead.source_code,
   ).toUpperCase()
@@ -101,6 +146,22 @@ function mapConversation(raw) {
     humanTakeover: boolFlag(
       raw.humanTakeover ?? raw.human_takeover ?? lead.humanTakeover ?? lead.human_takeover,
     ),
+    // Step 8 — CLAIM / collision guard pause window
+    humanUntil:
+      raw.humanUntil ||
+      raw.human_until ||
+      raw.humanTakeoverUntil ||
+      raw.human_takeover_until ||
+      lead.humanUntil ||
+      lead.human_until ||
+      null,
+    humanUntilLabel: textValue(
+      raw.humanUntilLabel ||
+        raw.human_until_label ||
+        raw.humanTakeoverUntilLabel ||
+        lead.humanUntilLabel ||
+        lead.human_until_label,
+    ),
     sourceCode,
     locked: boolFlag(raw.locked ?? lead.locked),
     vipOnLot,
@@ -131,6 +192,9 @@ function mapConversation(raw) {
     consentTimestamp: raw.consentTimestamp || raw.consent_timestamp || lead.consentTimestamp || null,
     consentSource: textValue(raw.consentSource || raw.consent_source || lead.consentSource),
     sold: boolFlag(raw.sold ?? raw.isSold ?? raw.is_sold ?? lead.sold),
+    // Step 6 — appointment reminder / no-show
+    appointment,
+    appointmentTime: appointment?.label || '',
   }
 }
 

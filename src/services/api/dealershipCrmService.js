@@ -441,12 +441,175 @@ function formatFeeUsd(value) {
   return `$${safe.toFixed(2)}`
 }
 
+function sourceBadgeOf(raw = {}) {
+  const badge = textValue(raw.sourceBadge || raw.source_badge || raw.sourceLabel || raw.source_label)
+  if (badge) return badge
+  const source = textValue(
+    raw.attributionSource || raw.attribution_source || raw.source || raw.attribution_method,
+  ).toUpperCase()
+  if (source.includes('SWAP')) return 'Swap attributed'
+  if (source.includes('AUTO') || source.includes('VIN_DROP') || source.includes('VANISH')) {
+    return 'Auto VIN drop'
+  }
+  if (source.includes('CSV') || source.includes('SOLD_CSV')) return 'Sold CSV'
+  if (source.includes('SMS') || source.includes('TEXT')) return 'SMS SOLD'
+  if (source.includes('MARK') || source.includes('BUTTON') || source.includes('MANUAL')) {
+    return 'Mark Sold'
+  }
+  return textValue(raw.attributionSource || raw.attribution_source || raw.source) || 'Mark Sold'
+}
+
+function paymentStatusOf(raw = {}) {
+  const value = textValue(
+    raw.paymentStatus || raw.payment_status || raw.billingStatus || raw.billing_status,
+  )
+    .toLowerCase()
+    .replace(/\s+/g, '_')
+  if (!value) return ''
+  if (value.includes('paid')) return 'paid'
+  if (value.includes('invoice')) return 'invoiced'
+  if (value.includes('disputed') || value === 'dispute') return 'disputed'
+  if (value.includes('void')) return 'disputed_void'
+  if (value.includes('pending')) return 'pending_review'
+  return value
+}
+
+function paymentStatusLabel(status) {
+  const value = String(status || '').toLowerCase()
+  if (!value) return '—'
+  if (value === 'paid') return 'Paid'
+  if (value === 'invoiced') return 'Invoiced'
+  if (value === 'disputed') return 'Disputed'
+  if (value === 'disputed_void') return 'Void'
+  if (value === 'pending_review') return 'Pending review'
+  return textValue(status) || '—'
+}
+
+function visitTypeLabel(raw = {}) {
+  const value = textValue(
+    raw.verifiedVisitType ||
+      raw.verified_visit_type ||
+      raw.visitType ||
+      raw.visit_type ||
+      raw.visitLabel ||
+      raw.visit_label,
+  ).toUpperCase()
+  if (!value) return ''
+  if (value.includes('HERE')) return 'HERE'
+  if (value.includes('APPOINT') || value.includes('APPT')) return 'Appt'
+  if (value.includes('CLAIM') || value.includes('STAFF')) return 'CLAIM'
+  return textValue(
+    raw.verifiedVisitType || raw.verified_visit_type || raw.visitType || raw.visit_type,
+  )
+}
+
+function buyerConfirmedOf(raw = {}) {
+  const value =
+    raw.buyerConfirmedPurchase ??
+    raw.buyer_confirmed_purchase ??
+    raw.buyerConfirmed ??
+    raw.buyer_confirmed
+  if (typeof value === 'boolean') return value
+  if (value == null || value === '') return null
+  const text = String(value).toLowerCase()
+  if (text === '1' || text === 'true' || text === 'yes') return true
+  if (text === '0' || text === 'false' || text === 'no') return false
+  return null
+}
+
+function formatAutoApprovesOn(value) {
+  const text = textValue(value)
+  if (!text) return ''
+  if (/auto-approves/i.test(text)) return text
+  const date = new Date(text.length === 10 ? `${text}T00:00:00` : text)
+  if (Number.isNaN(date.getTime())) return text
+  return `Auto-approves on ${date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })}`
+}
+
+function mapProof(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const proof =
+    (raw.proof && typeof raw.proof === 'object' ? raw.proof : null) ||
+    (raw.proofJson && typeof raw.proofJson === 'object' ? raw.proofJson : null) ||
+    (raw.proof_json && typeof raw.proof_json === 'object' ? raw.proof_json : null) ||
+    raw
+  return {
+    vin: textValue(proof.vin || raw.vin) || '—',
+    vehicle: textValue(
+      proof.vehicle ||
+        proof.vehicleTitle ||
+        raw.vehicleTitle ||
+        raw.vehicle_title ||
+        raw.vehicle,
+    ) || '—',
+    sourceBadge: sourceBadgeOf({ ...raw, ...proof }),
+    paymentStatus: paymentStatusOf(raw),
+    paymentStatusLabel: paymentStatusLabel(paymentStatusOf(raw)),
+    fingerprint: textValue(
+      proof.sha256_fingerprint ||
+        proof.sha256Fingerprint ||
+        proof.fingerprint ||
+        raw.sha256Fingerprint ||
+        raw.sha256_fingerprint ||
+        raw.fingerprint,
+    ),
+    vanishedAt: formatSoldDate(
+      proof.vanished_from_inventory_at ||
+        proof.vanishedAt ||
+        proof.vanished_at ||
+        raw.vanishedAt ||
+        raw.vanished_at,
+    ),
+    firstAiTouchAt: formatSoldDate(
+      proof.first_ai_touch_at || proof.firstAiTouchAt || raw.firstAiTouchAt,
+    ),
+    lastAiTouchAt: formatSoldDate(
+      proof.last_ai_touch_at || proof.lastAiTouchAt || raw.lastAiTouchAt,
+    ),
+    billedAt: formatSoldDate(proof.billed_at || proof.billedAt || raw.billedAt || raw.billed_at),
+    attributionMethod: textValue(
+      proof.attribution_method ||
+        proof.attributionMethod ||
+        raw.attributionSource ||
+        raw.attribution_source,
+    ),
+    transcriptFingerprint: textValue(
+      proof.transcript_sha256 || proof.transcriptSha256 || proof.transcript_fingerprint,
+    ),
+    visitType: visitTypeLabel({ ...raw, ...proof }),
+    buyerConfirmed: buyerConfirmedOf({ ...raw, ...proof }),
+    feeUsd: formatFeeUsd(proof.fee_usd ?? proof.feeUsd ?? raw.feeUsd ?? 31),
+    raw: proof,
+  }
+}
+
 /** Maps one row from sold_attribution_log. */
 function mapSoldAttribution(raw, index) {
   if (!raw || typeof raw !== 'object') return null
   const vin = textValue(raw.vin) || '—'
   const vehicleTitle = textValue(
     raw.vehicleTitle || raw.vehicle_title || raw.vehicle || raw.title || raw.car,
+  )
+  const sourceBadge = sourceBadgeOf(raw)
+  const paymentStatus = paymentStatusOf(raw)
+  const fingerprint = textValue(
+    raw.sha256Fingerprint || raw.sha256_fingerprint || raw.fingerprint,
+  )
+  const inlineProof = mapProof(raw)
+  const pendingBadge = textValue(raw.pendingBadge || raw.pending_badge)
+  const isPending = Boolean(
+    raw.canApprove ||
+      raw.canDispute ||
+      pendingBadge ||
+      paymentStatus === 'pending_review' ||
+      String(raw.status || '').toLowerCase().includes('pending'),
+  )
+  const autoApprovesOn = formatAutoApprovesOn(
+    raw.autoApprovesOn || raw.auto_approves_on || raw.autoApproveAt || raw.auto_approve_at,
   )
   return {
     id: String(raw.id || raw._id || `${vin}_${index}`),
@@ -458,13 +621,28 @@ function mapSoldAttribution(raw, index) {
     vin,
     vehicleTitle: vehicleTitle || '—',
     vinVehicle: vehicleTitle ? `${vin} · ${vehicleTitle}` : vin,
-    source: textValue(
-      raw.attributionSource ||
-        raw.attribution_source ||
-        raw.source ||
-        raw.sourceLabel ||
-        raw.source_label,
-    ) || '—',
+    source: sourceBadge,
+    sourceBadge,
+    paymentStatus,
+    paymentStatusLabel: paymentStatusLabel(paymentStatus),
+    fingerprint,
+    visitType: visitTypeLabel(raw),
+    buyerConfirmed: buyerConfirmedOf(raw),
+    pendingBadge: pendingBadge || (isPending ? '🟨 Pending' : ''),
+    isPending,
+    canApprove: Boolean(raw.canApprove ?? raw.can_approve ?? isPending),
+    canDispute: Boolean(raw.canDispute ?? raw.can_dispute ?? isPending),
+    autoApprovesOn,
+    proofUrl: textValue(raw.proofUrl || raw.proof_url),
+    proof: inlineProof,
+    hasProof: Boolean(
+      fingerprint ||
+        inlineProof?.fingerprint ||
+        raw.proof ||
+        raw.proofJson ||
+        raw.proof_json ||
+        textValue(raw.proofUrl || raw.proof_url),
+    ),
     feeUsd: formatFeeUsd(raw.feeUsd ?? raw.fee_usd ?? raw.fee ?? raw.amount ?? 31),
   }
 }
@@ -523,6 +701,80 @@ export async function exportSoldAttributionLog(
   await downloadSample(path, `verified-sold-cars-${today}.csv`)
 }
 
+/**
+ * STEP E — dealer proof for a billed VIN.
+ * Tries path aliases; callers may also pass list-row proof as fallback.
+ */
+export async function getVerifiedSoldProof(vin, rowFallback = null) {
+  const cleanVin = String(vin || '').trim()
+  if (!cleanVin || cleanVin === '—') {
+    if (rowFallback?.proof || rowFallback?.fingerprint) {
+      return mapProof(rowFallback.proof?.raw || rowFallback) || rowFallback.proof
+    }
+    throw new ApiError('Missing VIN for proof lookup.', 400)
+  }
+
+  const encoded = encodeURIComponent(cleanVin)
+  // Preferred: /verified-sold/:vin/proof — also supports ?vin= alias
+  const attempts = [
+    `/api/dealership/crm/verified-sold/${encoded}/proof`,
+    `/api/dealership/crm/verified-sold/proof?vin=${encoded}`,
+  ]
+
+  let lastError
+  for (const path of attempts) {
+    try {
+      const payload = await apiRequest(path)
+      const item =
+        extractItem(payload, ['proof', 'data', 'item', 'sold']) ||
+        (payload?.data && typeof payload.data === 'object' ? payload.data : payload)
+      const mapped = mapProof(item) || mapProof(payload)
+      if (mapped?.fingerprint || mapped?.vin) return mapped
+    } catch (err) {
+      lastError = err
+      if (err?.status && err.status !== 404) throw err
+    }
+  }
+
+  // List payload often already has fingerprint / proof fields
+  if (rowFallback?.proof || rowFallback?.fingerprint) {
+    return mapProof(rowFallback.proof?.raw || rowFallback) || rowFallback.proof
+  }
+
+  throw lastError || new ApiError('Proof not found for this VIN.', 404)
+}
+
+/** STEP 6 — dealer approves pending → bill $31 */
+export async function approveVerifiedSold(vin) {
+  const payload = await apiRequest(
+    `/api/dealership/crm/verified-sold/${encodeURIComponent(vin)}/approve`,
+    { method: 'POST', body: {} },
+  )
+  return {
+    message: textValue(payload?.message || payload?.data?.message) || 'Approved — $31 billed.',
+    fingerprint: textValue(
+      payload?.sha256Fingerprint ||
+        payload?.fingerprint ||
+        payload?.data?.sha256Fingerprint ||
+        payload?.data?.fingerprint,
+    ),
+  }
+}
+
+/** STEP 6 — dealer disputes pending → SA sees Disputed */
+export async function disputeVerifiedSold(vin, reason = 'not our sale') {
+  const payload = await apiRequest(
+    `/api/dealership/crm/verified-sold/${encodeURIComponent(vin)}/dispute`,
+    {
+      method: 'POST',
+      body: { reason: String(reason || 'not our sale') },
+    },
+  )
+  return {
+    message: textValue(payload?.message || payload?.data?.message) || 'Disputed — sent to Super Admin.',
+  }
+}
+
 export async function uploadBdcSold(file) {
   const payload = await uploadFile('/api/dealership/crm/sold/upload', file)
   return uploadResult(payload, 'Sold file uploaded.')
@@ -547,6 +799,9 @@ const dealershipCrmService = {
   getBdcSoldCharges,
   getSoldAttributionLog,
   exportSoldAttributionLog,
+  getVerifiedSoldProof,
+  approveVerifiedSold,
+  disputeVerifiedSold,
   uploadBdcSold,
   downloadBdcSoldSample,
 }

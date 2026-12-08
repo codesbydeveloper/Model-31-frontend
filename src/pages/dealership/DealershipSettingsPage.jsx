@@ -98,6 +98,8 @@ export default function DealershipSettingsPage({ readOnly = false }) {
   const [showCarrierKeys, setShowCarrierKeys] = useState(false)
   const [oemLegalDisclaimer, setOemLegalDisclaimer] = useState('')
   const [savingOem, setSavingOem] = useState(false)
+  const [emailDomain, setEmailDomain] = useState('')
+  const [savingEmailDomain, setSavingEmailDomain] = useState(false)
 
   const applyAccount = useCallback((account, dealershipName = '') => {
     if (!account) {
@@ -126,10 +128,12 @@ export default function DealershipSettingsPage({ readOnly = false }) {
       ])
       applyAccount(account, user?.dealership || '')
       setOemLegalDisclaimer(settings?.oemLegalDisclaimer || '')
+      setEmailDomain(settings?.emailDomain || '')
     } catch (err) {
       showToast(err?.message || 'Unable to load settings.', 'error')
       applyAccount(null, user?.dealership || '')
       setOemLegalDisclaimer('')
+      setEmailDomain('')
     } finally {
       setLoading(false)
     }
@@ -145,6 +149,19 @@ export default function DealershipSettingsPage({ readOnly = false }) {
       showToast(err.message || 'Unable to save the OEM disclaimer.', 'error')
     } finally {
       setSavingOem(false)
+    }
+  }
+
+  const saveEmailDomain = async () => {
+    setSavingEmailDomain(true)
+    try {
+      const saved = await dealershipSettingsService.updateEmailDomain(emailDomain)
+      setEmailDomain(saved?.emailDomain ?? emailDomain)
+      showToast('Dealer email domain saved.')
+    } catch (err) {
+      showToast(err.message || 'Unable to save the email domain.', 'error')
+    } finally {
+      setSavingEmailDomain(false)
     }
   }
 
@@ -568,6 +585,34 @@ export default function DealershipSettingsPage({ readOnly = false }) {
               <div className="flex justify-end">
                 <Button onClick={saveContact} disabled={savingContact}>
                   {savingContact ? <LoadingSpinner size={16} /> : 'Save'}
+                </Button>
+              </div>
+            ) : null}
+          </Card>
+
+          {/* Step 8 — dealer email domain for CC collision pause */}
+          <Card className="space-y-4">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                Dealer email domain
+              </h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Optional. When a rep from this domain CCs intake, AI pauses for 48 hours (same as
+                CLAIM). Example: driveusmiami.com
+              </p>
+            </div>
+            <Input
+              label="Email domain"
+              name="emailDomain"
+              value={emailDomain}
+              disabled={locked}
+              placeholder="driveusmiami.com"
+              onChange={(event) => setEmailDomain(event.target.value)}
+            />
+            {!locked ? (
+              <div className="flex justify-end">
+                <Button onClick={saveEmailDomain} disabled={savingEmailDomain}>
+                  {savingEmailDomain ? <LoadingSpinner size={16} /> : 'Save domain'}
                 </Button>
               </div>
             ) : null}

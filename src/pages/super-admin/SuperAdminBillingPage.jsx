@@ -55,7 +55,7 @@ function AlertTypeBadge({ type, label }) {
   return <Badge variant="pending">{label || 'PQC quarantine'}</Badge>
 }
 
-function SecurityAlertsCard({ loading, feed, onRefresh }) {
+function SecurityAlertsCard({ loading, feed, onRefresh, onOpenQuarantine }) {
   const alerts = feed?.alerts || []
   const totals = feed?.totals || { quarantine: 0, insider: 0, total: 0 }
 
@@ -68,13 +68,18 @@ function SecurityAlertsCard({ loading, feed, onRefresh }) {
           </h2>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             PQC = quarantine (bad/held CSV rows), not quantum. Insider = suspicious price /
-            unauthorized discount.
+            unauthorized discount. Approve / Reject happens in Quarantine Queue.
           </p>
         </div>
-        <Button variant="secondary" size="sm" onClick={onRefresh} disabled={loading}>
-          {loading ? <LoadingSpinner size={14} /> : null}
-          Refresh
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={onRefresh} disabled={loading}>
+            {loading ? <LoadingSpinner size={14} /> : null}
+            Refresh
+          </Button>
+          <Button size="sm" onClick={onOpenQuarantine}>
+            Open Quarantine Queue
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -150,13 +155,235 @@ function SecurityAlertsCard({ loading, feed, onRefresh }) {
   )
 }
 
-function SoldCarsModal({ open, rooftop, rows, loading, totalFee, onClose, onExport, exporting }) {
+function SourceBadge({ label }) {
+  const text = String(label || 'Mark Sold')
+  const upper = text.toUpperCase()
+  const variant =
+    upper.includes('AUTO') || upper.includes('SWAP')
+      ? 'pending'
+      : upper.includes('VOID') || upper.includes('DISPUTE')
+        ? 'error'
+        : 'ready'
+  return <Badge variant={variant}>{text}</Badge>
+}
+
+function PaymentBadge({ status, label }) {
+  const value = String(status || '').toLowerCase()
+  const text = label || '—'
+  if (!value || text === '—') return <span className="text-[var(--text-muted)]">—</span>
+  const variant =
+    value === 'paid'
+      ? 'ready'
+      : value === 'disputed' || value === 'disputed_void'
+        ? 'error'
+        : 'pending'
+  return <Badge variant={variant}>{text}</Badge>
+}
+
+function buyerConfirmedLabel(value) {
+  if (value === true) return 'Yes'
+  if (value === false) return 'No'
+  return '—'
+}
+
+function ProofModal({ open, proof, loading, onClose }) {
+  return (
+    <Modal open={open} onClose={onClose} title="Billing proof" className="!max-w-lg">
+      {loading ? (
+        <div className="flex justify-center py-8">
+          <LoadingSpinner label="Loading proof…" />
+        </div>
+      ) : !proof ? (
+        <p className="text-sm text-[var(--text-secondary)]">No proof available for this VIN.</p>
+      ) : (
+        <div className="space-y-3 text-sm">
+          <div className="flex flex-wrap gap-2">
+            <SourceBadge label={proof.sourceBadge} />
+            <PaymentBadge status={proof.paymentStatus} label={proof.paymentStatusLabel} />
+            {proof.visitType ? <Badge variant="neutral">{proof.visitType}</Badge> : null}
+          </div>
+          <p>
+            <span className="text-[var(--text-muted)]">VIN · </span>
+            <span className="font-mono">{proof.vin}</span>
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Vehicle · </span>
+            {proof.vehicle}
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Visit type · </span>
+            {proof.visitType || '—'}
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Buyer confirmed · </span>
+            {buyerConfirmedLabel(proof.buyerConfirmed)}
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Fee · </span>
+            {proof.feeUsd}
+          </p>
+          {proof.vanishedAt && proof.vanishedAt !== '—' ? (
+            <p>
+              <span className="text-[var(--text-muted)]">Vanished · </span>
+              {proof.vanishedAt}
+            </p>
+          ) : null}
+          {proof.firstAiTouchAt && proof.firstAiTouchAt !== '—' ? (
+            <p>
+              <span className="text-[var(--text-muted)]">First AI chat · </span>
+              {proof.firstAiTouchAt}
+            </p>
+          ) : null}
+          {proof.lastAiTouchAt && proof.lastAiTouchAt !== '—' ? (
+            <p>
+              <span className="text-[var(--text-muted)]">Last AI chat · </span>
+              {proof.lastAiTouchAt}
+            </p>
+          ) : null}
+          {proof.billedAt && proof.billedAt !== '—' ? (
+            <p>
+              <span className="text-[var(--text-muted)]">Billed · </span>
+              {proof.billedAt}
+            </p>
+          ) : null}
+          {proof.fingerprint ? (
+            <div>
+              <p className="text-[var(--text-muted)]">Fingerprint</p>
+              <p className="mt-1 break-all font-mono text-xs text-[var(--text-secondary)]">
+                {proof.fingerprint}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      )}
+      <div className="mt-4 flex justify-end">
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
+function PendingReviewCard({ rows, loading, busyKey, onRefresh, onApprove, onVoid }) {
+  return (
+    <Card className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">Pending review</h2>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Model-only vanished matches and dealer disputes. Approve to bill $31, or Void
+            (append-only).
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={onRefresh} disabled={loading}>
+          {loading ? <LoadingSpinner size={14} /> : null}
+          Refresh
+        </Button>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-8">
+          <LoadingSpinner label="Loading pending review…" />
+        </div>
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon={ShieldAlert}
+          title="No pending reviews"
+          description="Model-only matches and dealer disputes that need Approve / Void will appear here."
+        />
+      ) : (
+        <div className="max-h-[22rem] overflow-auto rounded-[var(--radius-md)] border border-[var(--border-default)]">
+          <table className="min-w-full text-left text-sm">
+            <thead className="sticky top-0 bg-[var(--bg-app)] text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <tr>
+                <th className="whitespace-nowrap px-4 py-3">Dealer</th>
+                <th className="whitespace-nowrap px-3 py-3">VIN / Vehicle</th>
+                <th className="whitespace-nowrap px-3 py-3">Vanished</th>
+                <th className="px-3 py-3">Reason</th>
+                <th className="whitespace-nowrap px-3 py-3">Status</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const key = `${row.dealershipId}:${row.vin}`
+                const busy = busyKey === key
+                return (
+                  <tr
+                    key={row.id}
+                    className="border-t border-[var(--border-default)] text-[var(--text-primary)]"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3">{row.dealershipName}</td>
+                    <td className="max-w-[14rem] px-3 py-3">
+                      <p className="font-mono text-xs text-[var(--text-secondary)]">{row.vin}</p>
+                      <p className="truncate text-sm">{row.vehicleTitle}</p>
+                      {row.visitType ? (
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          Visit · {row.visitType}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">{row.vanishedAt}</td>
+                    <td className="px-3 py-3 text-[var(--text-secondary)]">{row.reason}</td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      {row.disputed ? (
+                        <Badge variant="error">{row.disputedLabel || 'Disputed'}</Badge>
+                      ) : (
+                        <Badge variant="pending">
+                          {row.paymentStatusLabel || 'Pending review'}
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <div className="inline-flex flex-wrap justify-end gap-2">
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => onApprove(row)}
+                        >
+                          {busy ? <LoadingSpinner size={14} /> : null}
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => onVoid(row)}
+                        >
+                          Void
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function SoldCarsModal({
+  open,
+  rooftop,
+  rows,
+  loading,
+  totalFee,
+  onClose,
+  onExport,
+  exporting,
+  onViewProof,
+  proofBusyVin = '',
+}) {
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={rooftop ? `Sold cars — ${rooftop.name}` : 'Sold cars'}
-      className="!max-w-4xl"
+      className="!max-w-5xl"
     >
       <p className="text-sm text-[var(--text-secondary)]">
         Itemized $31 attribution for this rooftop. One VIN = one fee.
@@ -187,7 +414,9 @@ function SoldCarsModal({ open, rooftop, rows, loading, totalFee, onClose, onExpo
                 <th className="whitespace-nowrap px-3 py-3">Phone</th>
                 <th className="whitespace-nowrap px-3 py-3">VIN & Vehicle</th>
                 <th className="whitespace-nowrap px-3 py-3">Source</th>
-                <th className="whitespace-nowrap px-4 py-3 text-right">$31 Fee</th>
+                <th className="whitespace-nowrap px-3 py-3">Payment</th>
+                <th className="whitespace-nowrap px-3 py-3 text-right">$31 Fee</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right">Proof</th>
               </tr>
             </thead>
             <tbody>
@@ -199,13 +428,29 @@ function SoldCarsModal({ open, rooftop, rows, loading, totalFee, onClose, onExpo
                   <td className="whitespace-nowrap px-4 py-3">{row.soldDate}</td>
                   <td className="whitespace-nowrap px-3 py-3">{row.buyerName}</td>
                   <td className="whitespace-nowrap px-3 py-3">{row.buyerPhone}</td>
-                  <td className="max-w-[16rem] px-3 py-3">
+                  <td className="max-w-[14rem] px-3 py-3">
                     <p className="font-mono text-xs text-[var(--text-secondary)]">{row.vin}</p>
                     <p className="truncate text-sm">{row.vehicleTitle}</p>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3">{row.source}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-medium">
+                  <td className="whitespace-nowrap px-3 py-3">
+                    <SourceBadge label={row.sourceBadge || row.source} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    <PaymentBadge status={row.paymentStatus} label={row.paymentStatusLabel} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-medium">
                     {row.feeUsd}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={proofBusyVin === row.vin}
+                      onClick={() => onViewProof?.(row)}
+                    >
+                      {proofBusyVin === row.vin ? <LoadingSpinner size={14} /> : null}
+                      View proof
+                    </Button>
                   </td>
                 </tr>
               ))}
@@ -250,6 +495,13 @@ export default function SuperAdminBillingPage() {
     insiderAlerts: [],
     totals: { quarantine: 0, insider: 0, total: 0 },
   })
+  const [pendingLoading, setPendingLoading] = useState(true)
+  const [pendingRows, setPendingRows] = useState([])
+  const [pendingBusyKey, setPendingBusyKey] = useState('')
+  const [proofOpen, setProofOpen] = useState(false)
+  const [proofLoading, setProofLoading] = useState(false)
+  const [proofBusyVin, setProofBusyVin] = useState('')
+  const [proof, setProof] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -282,13 +534,27 @@ export default function SuperAdminBillingPage() {
     }
   }, [showToast])
 
+  const loadPending = useCallback(async () => {
+    setPendingLoading(true)
+    try {
+      const result = await superAdminBillingService.getPendingReview()
+      setPendingRows(result.items || [])
+    } catch (err) {
+      setPendingRows([])
+      showToast(err.message || 'Unable to load pending review.', 'error')
+    } finally {
+      setPendingLoading(false)
+    }
+  }, [showToast])
+
   useEffect(() => {
     const t = window.setTimeout(() => {
       void load()
       void loadAlerts()
+      void loadPending()
     }, 0)
     return () => window.clearTimeout(t)
-  }, [load, loadAlerts])
+  }, [load, loadAlerts, loadPending])
 
   const exportCsv = async (dealershipId = '') => {
     const scoped = Boolean(dealershipId)
@@ -331,10 +597,100 @@ export default function SuperAdminBillingPage() {
   }
 
   const closeSoldCars = () => {
-    if (soldExporting) return
+    if (soldExporting || proofBusyVin) return
     setSoldRooftop(null)
     setSoldRows([])
     setSoldTotalFee('')
+  }
+
+  const viewSoldProof = async (row) => {
+    if (!soldRooftop?.id || !row?.vin || proofBusyVin) return
+    setProofBusyVin(row.vin)
+    setProofOpen(true)
+
+    const fromRow =
+      row.proof ||
+      (row.fingerprint || row.visitType || row.buyerConfirmed != null
+        ? {
+            vin: row.vin,
+            vehicle: row.vehicleTitle,
+            sourceBadge: row.sourceBadge || row.source,
+            paymentStatus: row.paymentStatus,
+            paymentStatusLabel: row.paymentStatusLabel,
+            fingerprint: row.fingerprint,
+            visitType: row.visitType,
+            buyerConfirmed: row.buyerConfirmed,
+            feeUsd: row.feeUsd,
+          }
+        : null)
+
+    if (fromRow) {
+      setProof(fromRow)
+      setProofLoading(false)
+    } else {
+      setProof(null)
+      setProofLoading(true)
+    }
+
+    try {
+      const next = await superAdminBillingService.getSoldCarProof(
+        soldRooftop.id,
+        row.vin,
+        row,
+      )
+      if (next) setProof(next)
+    } catch (err) {
+      if (!fromRow) {
+        setProof(null)
+        showToast(
+          err?.status === 404
+            ? 'Proof route 404 — backend needs sold-cars/:vin/proof'
+            : err.message || 'Unable to load billing proof.',
+          'error',
+        )
+      }
+    } finally {
+      setProofLoading(false)
+      setProofBusyVin('')
+    }
+  }
+
+  const approvePending = async (row) => {
+    const key = `${row.dealershipId}:${row.vin}`
+    if (!row?.dealershipId || !row?.vin || pendingBusyKey) return
+    setPendingBusyKey(key)
+    try {
+      const result = await superAdminBillingService.approvePendingReview({
+        dealershipId: row.dealershipId,
+        vin: row.vin,
+      })
+      showToast(result.message)
+      await loadPending()
+      void load()
+    } catch (err) {
+      showToast(err.message || 'Unable to approve this VIN.', 'error')
+    } finally {
+      setPendingBusyKey('')
+    }
+  }
+
+  const voidPending = async (row) => {
+    const key = `${row.dealershipId}:${row.vin}`
+    if (!row?.dealershipId || !row?.vin || pendingBusyKey) return
+    setPendingBusyKey(key)
+    try {
+      const result = await superAdminBillingService.voidPendingReview({
+        dealershipId: row.dealershipId,
+        vin: row.vin,
+        reason: 'manual_void',
+      })
+      showToast(result.message)
+      await loadPending()
+    } catch (err) {
+      showToast(err.message || 'Unable to void this VIN.', 'error')
+    } finally {
+      setPendingBusyKey('')
+    }
   }
 
   const openRooftop = async (row) => {
@@ -413,7 +769,7 @@ export default function SuperAdminBillingPage() {
           onClick={() => void openRooftop(row)}
         >
           {viewingId === row.id ? <LoadingSpinner size={14} /> : <Eye size={14} />}
-          View Rooftop
+          View as Dealership
         </Button>
       ),
     },
@@ -437,6 +793,16 @@ export default function SuperAdminBillingPage() {
         loading={alertsLoading}
         feed={securityFeed}
         onRefresh={() => void loadAlerts()}
+        onOpenQuarantine={() => navigate('/super-admin/inventory/quarantine')}
+      />
+
+      <PendingReviewCard
+        rows={pendingRows}
+        loading={pendingLoading}
+        busyKey={pendingBusyKey}
+        onRefresh={() => void loadPending()}
+        onApprove={(row) => void approvePending(row)}
+        onVoid={(row) => void voidPending(row)}
       />
 
       <Card>
@@ -464,8 +830,21 @@ export default function SuperAdminBillingPage() {
         loading={soldLoading}
         totalFee={soldTotalFee}
         exporting={soldExporting}
+        proofBusyVin={proofBusyVin}
         onClose={closeSoldCars}
         onExport={() => void exportCsv(soldRooftop?.id)}
+        onViewProof={(row) => void viewSoldProof(row)}
+      />
+
+      <ProofModal
+        open={proofOpen}
+        proof={proof}
+        loading={proofLoading}
+        onClose={() => {
+          if (proofLoading) return
+          setProofOpen(false)
+          setProof(null)
+        }}
       />
     </div>
   )
