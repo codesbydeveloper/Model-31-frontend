@@ -231,6 +231,48 @@ function buyerConfirmedOf(raw = {}) {
   return null
 }
 
+const ATTRIBUTION_TIER_LABELS = {
+  TIER_1_EXACT_VIN: 'Tier 1 Exact VIN',
+  TIER_1: 'Tier 1 Exact VIN',
+  TIER_2_SHOWROOM_VISIT_SWAP: 'Tier 2 Visit swap',
+  TIER_2: 'Tier 2 Visit swap',
+  TIER_3_SHOWROOM_VISIT_MATCH: 'Tier 3 Visit match',
+  TIER_3: 'Tier 3 Visit match',
+}
+
+function attributionTierCode(raw = {}) {
+  const view = raw.viewProof && typeof raw.viewProof === 'object' ? raw.viewProof : null
+  return textValue(
+    raw.attributionTier ||
+      raw.attribution_tier ||
+      raw.tier ||
+      view?.attributionTier ||
+      view?.attribution_tier ||
+      view?.tier,
+  ).toUpperCase()
+}
+
+function attributionTierLabel(raw = {}) {
+  const view = raw.viewProof && typeof raw.viewProof === 'object' ? raw.viewProof : null
+  const explicit = textValue(
+    raw.attributionTierLabel ||
+      raw.attribution_tier_label ||
+      raw.tierLabel ||
+      raw.tier_label ||
+      view?.attributionTierLabel ||
+      view?.attribution_tier_label ||
+      view?.tierLabel,
+  )
+  if (explicit) return explicit
+  const code = attributionTierCode(raw)
+  if (!code) return ''
+  if (ATTRIBUTION_TIER_LABELS[code]) return ATTRIBUTION_TIER_LABELS[code]
+  if (code.includes('TIER_1') || code.includes('EXACT_VIN')) return 'Tier 1 Exact VIN'
+  if (code.includes('TIER_2') || code.includes('SWAP')) return 'Tier 2 Visit swap'
+  if (code.includes('TIER_3') || code.includes('VISIT_MATCH')) return 'Tier 3 Visit match'
+  return ''
+}
+
 function mapProof(raw) {
   if (!raw || typeof raw !== 'object') return null
   const proof =
@@ -284,6 +326,8 @@ function mapProof(raw) {
         raw.attributionSource ||
         raw.attribution_source,
     ),
+    attributionTier: attributionTierCode({ ...raw, ...proof }),
+    attributionTierLabel: attributionTierLabel({ ...raw, ...proof }),
     transcriptFingerprint: textValue(
       proof.transcript_sha256 || proof.transcriptSha256 || proof.transcript_fingerprint,
     ),
@@ -306,6 +350,8 @@ function mapSoldCar(raw, index = 0) {
     raw.sha256Fingerprint || raw.sha256_fingerprint || raw.fingerprint,
   )
   const inlineProof = mapProof(raw)
+  const tierLabel =
+    attributionTierLabel(raw) || inlineProof?.attributionTierLabel || ''
   return {
     id: String(raw.id || raw._id || `${vin}_${index}`),
     soldDate: formatSoldDate(
@@ -322,6 +368,8 @@ function mapSoldCar(raw, index = 0) {
     fingerprint,
     visitType: visitTypeLabel(raw),
     buyerConfirmed: buyerConfirmedOf(raw),
+    attributionTier: attributionTierCode(raw) || inlineProof?.attributionTier || '',
+    attributionTierLabel: tierLabel,
     proofUrl: textValue(raw.proofUrl || raw.proof_url || raw.adminProofUrl),
     proof: inlineProof,
     hasProof: Boolean(
@@ -630,6 +678,53 @@ function alertTypeLabel(type) {
   return 'PQC quarantine'
 }
 
+function reasonTextOf(value) {
+  if (value == null || value === '') return ''
+  if (typeof value === 'string' || typeof value === 'number') {
+    const text = String(value).trim()
+    if (!text || text.includes('[object Object]')) return ''
+    return text
+  }
+  if (typeof value !== 'object') return ''
+  // Prefer human fields; never String(object) → "[object Object]"
+  return textValue(
+    value.label ||
+      value.message ||
+      value.reason ||
+      value.detail ||
+      value.description ||
+      value.code ||
+      value.name ||
+      value.title,
+  )
+}
+
+function securityAlertReason(raw, type) {
+  const reasons = Array.isArray(raw?.reasons)
+    ? raw.reasons.map((item) => reasonTextOf(item)).filter(Boolean)
+    : []
+  if (reasons.length) return reasons.join(', ')
+
+  const candidates = [
+    raw?.detail,
+    raw?.details,
+    raw?.reason,
+    raw?.message,
+    raw?.summary,
+    raw?.description,
+    raw?.note,
+    raw?.title,
+  ]
+  for (const candidate of candidates) {
+    const text = reasonTextOf(candidate)
+    if (text) return text
+  }
+
+  return type === 'INSIDER_MANIPULATION'
+    ? 'Suspicious price / unauthorized discount'
+    : 'Bad or held CSV row'
+}
+
 function mapSecurityAlert(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null
   const type = alertTypeOf(raw)
@@ -647,16 +742,6 @@ function mapSecurityAlert(raw, index = 0) {
   const vehicle = textValue(
     raw.vehicleTitle || raw.vehicle_title || raw.vehicle || raw.stockNumber || raw.stock_number,
   )
-  const reason = textValue(
-    raw.reason ||
-      raw.message ||
-      raw.summary ||
-      raw.detail ||
-      raw.details ||
-      raw.description ||
-      raw.note ||
-      raw.title,
-  )
   return {
     id: String(raw.id || raw._id || raw.alertId || `${type}_${index}`),
     type,
@@ -667,9 +752,7 @@ function mapSecurityAlert(raw, index = 0) {
     dealershipName: dealershipName || '—',
     vin: vin || '—',
     vehicle: vehicle || '—',
-    reason: reason || (type === 'INSIDER_MANIPULATION'
-      ? 'Suspicious price / unauthorized discount'
-      : 'Bad or held CSV row'),
+    reason: securityAlertReason(raw, type),
     createdAt: formatStamp(
       raw.createdAt || raw.created_at || raw.timestamp || raw.detectedAt || raw.detected_at,
     ),

@@ -66,6 +66,9 @@ function ProofModal({ open, proof, loading, onClose }) {
           <div className="flex flex-wrap gap-2">
             <SourceBadge label={proof.sourceBadge} />
             <PaymentBadge status={proof.paymentStatus} label={proof.paymentStatusLabel} />
+            {proof.attributionTierLabel ? (
+              <Badge variant="neutral">{proof.attributionTierLabel}</Badge>
+            ) : null}
             {proof.visitType ? <Badge variant="neutral">{proof.visitType}</Badge> : null}
           </div>
           <p>
@@ -75,6 +78,10 @@ function ProofModal({ open, proof, loading, onClose }) {
           <p>
             <span className="text-[var(--text-muted)]">Vehicle · </span>
             {proof.vehicle}
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Tier · </span>
+            {proof.attributionTierLabel || '—'}
           </p>
           <p>
             <span className="text-[var(--text-muted)]">Visit type · </span>
@@ -408,6 +415,7 @@ function VerifiedSoldCarsCard({
                   <th className="whitespace-nowrap px-3 py-3">Buyer Name</th>
                   <th className="whitespace-nowrap px-3 py-3">Phone</th>
                   <th className="whitespace-nowrap px-3 py-3">VIN & Vehicle</th>
+                  <th className="whitespace-nowrap px-3 py-3">Tier</th>
                   <th className="whitespace-nowrap px-3 py-3">Source</th>
                   <th className="whitespace-nowrap px-3 py-3">Payment</th>
                   <th className="whitespace-nowrap px-3 py-3 text-right">$31 Fee</th>
@@ -435,6 +443,9 @@ function VerifiedSoldCarsCard({
                             Visit · {row.visitType}
                           </p>
                         ) : null}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-xs text-[var(--text-secondary)]">
+                        {row.attributionTierLabel || '—'}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3">
                         <SourceBadge label={row.sourceBadge || row.source} />
@@ -781,7 +792,10 @@ export default function DealershipCrmPage({ readOnly = false }) {
 
     const fromRow =
       row.proof ||
-      (row.fingerprint || row.visitType || row.buyerConfirmed != null
+      (row.fingerprint ||
+      row.visitType ||
+      row.buyerConfirmed != null ||
+      row.attributionTierLabel
         ? {
             vin: row.vin,
             vehicle: row.vehicleTitle,
@@ -791,6 +805,8 @@ export default function DealershipCrmPage({ readOnly = false }) {
             fingerprint: row.fingerprint,
             visitType: row.visitType,
             buyerConfirmed: row.buyerConfirmed,
+            attributionTier: row.attributionTier,
+            attributionTierLabel: row.attributionTierLabel,
             feeUsd: row.feeUsd,
           }
         : null)

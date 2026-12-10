@@ -517,6 +517,48 @@ function buyerConfirmedOf(raw = {}) {
   return null
 }
 
+const ATTRIBUTION_TIER_LABELS = {
+  TIER_1_EXACT_VIN: 'Tier 1 Exact VIN',
+  TIER_1: 'Tier 1 Exact VIN',
+  TIER_2_SHOWROOM_VISIT_SWAP: 'Tier 2 Visit swap',
+  TIER_2: 'Tier 2 Visit swap',
+  TIER_3_SHOWROOM_VISIT_MATCH: 'Tier 3 Visit match',
+  TIER_3: 'Tier 3 Visit match',
+}
+
+function attributionTierCode(raw = {}) {
+  const view = raw.viewProof && typeof raw.viewProof === 'object' ? raw.viewProof : null
+  return textValue(
+    raw.attributionTier ||
+      raw.attribution_tier ||
+      raw.tier ||
+      view?.attributionTier ||
+      view?.attribution_tier ||
+      view?.tier,
+  ).toUpperCase()
+}
+
+function attributionTierLabel(raw = {}) {
+  const view = raw.viewProof && typeof raw.viewProof === 'object' ? raw.viewProof : null
+  const explicit = textValue(
+    raw.attributionTierLabel ||
+      raw.attribution_tier_label ||
+      raw.tierLabel ||
+      raw.tier_label ||
+      view?.attributionTierLabel ||
+      view?.attribution_tier_label ||
+      view?.tierLabel,
+  )
+  if (explicit) return explicit
+  const code = attributionTierCode(raw)
+  if (!code) return ''
+  if (ATTRIBUTION_TIER_LABELS[code]) return ATTRIBUTION_TIER_LABELS[code]
+  if (code.includes('TIER_1') || code.includes('EXACT_VIN')) return 'Tier 1 Exact VIN'
+  if (code.includes('TIER_2') || code.includes('SWAP')) return 'Tier 2 Visit swap'
+  if (code.includes('TIER_3') || code.includes('VISIT_MATCH')) return 'Tier 3 Visit match'
+  return ''
+}
+
 function formatAutoApprovesOn(value) {
   const text = textValue(value)
   if (!text) return ''
@@ -577,6 +619,8 @@ function mapProof(raw) {
         raw.attributionSource ||
         raw.attribution_source,
     ),
+    attributionTier: attributionTierCode({ ...raw, ...proof }),
+    attributionTierLabel: attributionTierLabel({ ...raw, ...proof }),
     transcriptFingerprint: textValue(
       proof.transcript_sha256 || proof.transcriptSha256 || proof.transcript_fingerprint,
     ),
@@ -611,6 +655,8 @@ function mapSoldAttribution(raw, index) {
   const autoApprovesOn = formatAutoApprovesOn(
     raw.autoApprovesOn || raw.auto_approves_on || raw.autoApproveAt || raw.auto_approve_at,
   )
+  const tierLabel =
+    attributionTierLabel(raw) || inlineProof?.attributionTierLabel || ''
   return {
     id: String(raw.id || raw._id || `${vin}_${index}`),
     soldDate: formatSoldDate(
@@ -628,6 +674,8 @@ function mapSoldAttribution(raw, index) {
     fingerprint,
     visitType: visitTypeLabel(raw),
     buyerConfirmed: buyerConfirmedOf(raw),
+    attributionTier: attributionTierCode(raw) || inlineProof?.attributionTier || '',
+    attributionTierLabel: tierLabel,
     pendingBadge: pendingBadge || (isPending ? '🟨 Pending' : ''),
     isPending,
     canApprove: Boolean(raw.canApprove ?? raw.can_approve ?? isPending),

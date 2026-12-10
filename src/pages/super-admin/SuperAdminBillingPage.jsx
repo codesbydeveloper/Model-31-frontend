@@ -200,6 +200,9 @@ function ProofModal({ open, proof, loading, onClose }) {
           <div className="flex flex-wrap gap-2">
             <SourceBadge label={proof.sourceBadge} />
             <PaymentBadge status={proof.paymentStatus} label={proof.paymentStatusLabel} />
+            {proof.attributionTierLabel ? (
+              <Badge variant="neutral">{proof.attributionTierLabel}</Badge>
+            ) : null}
             {proof.visitType ? <Badge variant="neutral">{proof.visitType}</Badge> : null}
           </div>
           <p>
@@ -209,6 +212,10 @@ function ProofModal({ open, proof, loading, onClose }) {
           <p>
             <span className="text-[var(--text-muted)]">Vehicle · </span>
             {proof.vehicle}
+          </p>
+          <p>
+            <span className="text-[var(--text-muted)]">Tier · </span>
+            {proof.attributionTierLabel || '—'}
           </p>
           <p>
             <span className="text-[var(--text-muted)]">Visit type · </span>
@@ -413,6 +420,7 @@ function SoldCarsModal({
                 <th className="whitespace-nowrap px-3 py-3">Buyer</th>
                 <th className="whitespace-nowrap px-3 py-3">Phone</th>
                 <th className="whitespace-nowrap px-3 py-3">VIN & Vehicle</th>
+                <th className="whitespace-nowrap px-3 py-3">Tier</th>
                 <th className="whitespace-nowrap px-3 py-3">Source</th>
                 <th className="whitespace-nowrap px-3 py-3">Payment</th>
                 <th className="whitespace-nowrap px-3 py-3 text-right">$31 Fee</th>
@@ -431,6 +439,9 @@ function SoldCarsModal({
                   <td className="max-w-[14rem] px-3 py-3">
                     <p className="font-mono text-xs text-[var(--text-secondary)]">{row.vin}</p>
                     <p className="truncate text-sm">{row.vehicleTitle}</p>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-xs text-[var(--text-secondary)]">
+                    {row.attributionTierLabel || '—'}
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
                     <SourceBadge label={row.sourceBadge || row.source} />
@@ -610,7 +621,10 @@ export default function SuperAdminBillingPage() {
 
     const fromRow =
       row.proof ||
-      (row.fingerprint || row.visitType || row.buyerConfirmed != null
+      (row.fingerprint ||
+      row.visitType ||
+      row.buyerConfirmed != null ||
+      row.attributionTierLabel
         ? {
             vin: row.vin,
             vehicle: row.vehicleTitle,
@@ -620,6 +634,8 @@ export default function SuperAdminBillingPage() {
             fingerprint: row.fingerprint,
             visitType: row.visitType,
             buyerConfirmed: row.buyerConfirmed,
+            attributionTier: row.attributionTier,
+            attributionTierLabel: row.attributionTierLabel,
             feeUsd: row.feeUsd,
           }
         : null)
@@ -740,7 +756,7 @@ export default function SuperAdminBillingPage() {
           <button
             type="button"
             onClick={() => void openSoldCars(row)}
-            className="font-semibold text-[var(--brand-accent)] underline-offset-2 hover:underline"
+            className="cursor-pointer font-semibold text-[var(--brand-accent)] underline underline-offset-2 hover:opacity-80"
             title="View itemized VIN list"
           >
             {row.carsSold}
