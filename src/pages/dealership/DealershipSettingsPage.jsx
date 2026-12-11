@@ -30,6 +30,7 @@ const EMPTY_FORM = {
   profileAppId: '',
   carrierProfileId: '',
   managerMobile: '',
+  seniorCloserMobile: '',
   managerEmail: '',
   crmAdfEmail: '',
   legalName: '',
@@ -258,6 +259,12 @@ export default function DealershipSettingsPage({ readOnly = false }) {
       nextErrors.managerMobile = 'Start with + and the country code, like +13059998888.'
     }
 
+    const seniorCloserMobile = String(form.seniorCloserMobile || '').replace(/\s/g, '')
+    if (seniorCloserMobile && !isValidPhone(seniorCloserMobile)) {
+      nextErrors.seniorCloserMobile =
+        'Start with + and the country code, like +13058887777, or leave blank.'
+    }
+
     const managerEmail = String(form.managerEmail || '').trim()
     if (managerEmail && !isValidEmail(managerEmail)) {
       nextErrors.managerEmail = 'Enter a valid email, or leave this blank.'
@@ -276,12 +283,14 @@ export default function DealershipSettingsPage({ readOnly = false }) {
       // Partial PUT — no carrier keys required
       const saved = await dealershipSettingsService.updateDealershipSmsAccount({
         managerMobile,
+        seniorCloserMobile,
         managerEmail,
         crmAdfEmail,
       })
       setForm((prev) => ({
         ...prev,
         managerMobile: saved.managerMobile || managerMobile,
+        seniorCloserMobile: saved.seniorCloserMobile ?? seniorCloserMobile,
         managerEmail: saved.managerEmail ?? managerEmail,
         crmAdfEmail: saved.crmAdfEmail ?? crmAdfEmail,
         intakeEmail: saved.intakeEmail || prev.intakeEmail,
@@ -539,7 +548,8 @@ export default function DealershipSettingsPage({ readOnly = false }) {
             <div>
               <h2 className="text-base font-semibold text-[var(--text-primary)]">Manager &amp; CRM</h2>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                Manager cell is required. Manager email and CRM ADF email are optional.
+                Manager cell is required. Senior Closer cell, manager email, and CRM ADF email are
+                optional.
               </p>
             </div>
             <div>
@@ -554,6 +564,20 @@ export default function DealershipSettingsPage({ readOnly = false }) {
               />
               <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
                 Personal cell for the BDC or Sales Manager — not a dealership landline.
+              </p>
+            </div>
+            <div>
+              <Input
+                label="Senior Closer cell (optional)"
+                name="seniorCloserMobile"
+                value={form.seniorCloserMobile}
+                error={errors.seniorCloserMobile}
+                placeholder="+13058887777"
+                autoComplete="off"
+                onChange={(event) => patchForm({ seniorCloserMobile: event.target.value })}
+              />
+              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                VIP / CALL alerts go here first. Leave blank to use the manager cell instead.
               </p>
             </div>
             <Input

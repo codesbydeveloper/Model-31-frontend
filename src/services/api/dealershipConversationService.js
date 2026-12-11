@@ -162,6 +162,43 @@ function mapConversation(raw) {
         lead.humanUntilLabel ||
         lead.human_until_label,
     ),
+    // STEP 7 — AI-buyer redirect turn badge
+    ...(() => {
+      const aiRedirectStage =
+        raw.aiRedirectStage ??
+        raw.ai_redirect_stage ??
+        lead.aiRedirectStage ??
+        lead.ai_redirect_stage ??
+        null
+      const aiRedirectTurn =
+        raw.aiRedirectTurn ??
+        raw.ai_redirect_turn ??
+        lead.aiRedirectTurn ??
+        lead.ai_redirect_turn ??
+        aiRedirectStage ??
+        null
+      const turnNum = Number(aiRedirectTurn)
+      const explicitBadge = textValue(
+        raw.aiRedirectBadge ||
+          raw.ai_redirect_badge ||
+          lead.aiRedirectBadge ||
+          lead.ai_redirect_badge,
+      )
+      const aiRedirectBadge =
+        explicitBadge ||
+        (turnNum >= 1 && turnNum <= 3 ? `AI redirect: Turn ${turnNum}` : '')
+      return {
+        aiRedirectStage,
+        aiRedirectTurn,
+        aiRedirectBadge,
+        aiRedirectScript:
+          raw.aiRedirectScript ??
+          raw.ai_redirect_script ??
+          lead.aiRedirectScript ??
+          lead.ai_redirect_script ??
+          null,
+      }
+    })(),
     sourceCode,
     locked: boolFlag(raw.locked ?? lead.locked),
     vipOnLot,

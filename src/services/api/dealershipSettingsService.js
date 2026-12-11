@@ -107,6 +107,9 @@ function mapSmsAccount(raw) {
     managerMobile: textValue(
       source.managerMobile || source.manager_mobile || source.sales_alert_phones,
     ),
+    seniorCloserMobile: textValue(
+      source.seniorCloserMobile || source.senior_closer_mobile,
+    ),
     managerEmail: textValue(source.managerEmail || source.manager_email),
     crmAdfEmail: textValue(source.crmAdfEmail || source.crm_adf_email),
     intakeEmail: textValue(
@@ -193,6 +196,9 @@ export async function updateDealershipSmsAccount(form = {}) {
   }
   if (form.managerMobile != null) {
     body.managerMobile = textValue(form.managerMobile).replace(/\s/g, '')
+  }
+  if (form.seniorCloserMobile !== undefined) {
+    body.seniorCloserMobile = textValue(form.seniorCloserMobile).replace(/\s/g, '')
   }
   if (form.managerEmail != null) {
     body.managerEmail = textValue(form.managerEmail).toLowerCase()

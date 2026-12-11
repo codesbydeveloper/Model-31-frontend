@@ -70,6 +70,19 @@ function appointmentLabel(thread) {
   )
 }
 
+function aiRedirectBadge(thread) {
+  const labeled = textOrEmpty(thread?.aiRedirectBadge)
+  if (labeled) {
+    if (/^AI redirect:/i.test(labeled)) return labeled
+    const turnFromLabel = labeled.match(/turn\s*([123])/i)
+    if (turnFromLabel) return `AI redirect: Turn ${turnFromLabel[1]}`
+    return labeled
+  }
+  const turn = Number(thread?.aiRedirectTurn || thread?.aiRedirectStage || 0)
+  if (turn >= 1 && turn <= 3) return `AI redirect: Turn ${turn}`
+  return ''
+}
+
 function humanUntilLabel(thread) {
   const labeled = textOrEmpty(thread?.humanUntilLabel)
   if (labeled) return labeled
@@ -190,6 +203,10 @@ export default function DealershipConversationsPage() {
             channelBadge: thread.channelBadge || undefined,
             appointment: thread.appointment || undefined,
             appointmentTime: thread.appointmentTime || undefined,
+            aiRedirectStage: thread.aiRedirectStage ?? undefined,
+            aiRedirectTurn: thread.aiRedirectTurn ?? undefined,
+            aiRedirectBadge: thread.aiRedirectBadge || undefined,
+            aiRedirectScript: thread.aiRedirectScript || undefined,
           })
         }
         if (lead) {
@@ -476,6 +493,9 @@ export default function DealershipConversationsPage() {
                             🟠 {thread.onLotBadge || 'VIP ON LOT'}
                           </Badge>
                         ) : null}
+                        {aiRedirectBadge(thread) ? (
+                          <Badge variant="pending">{aiRedirectBadge(thread)}</Badge>
+                        ) : null}
                       </div>
                       {threadMeta(thread) ? (
                         <p className="mt-1 truncate text-xs text-[var(--text-muted)]">
@@ -597,6 +617,9 @@ export default function DealershipConversationsPage() {
                 </div>
                 {humanPauseLabel ? (
                   <Badge variant="pending">{humanPauseLabel}</Badge>
+                ) : null}
+                {aiRedirectBadge(selectedThread) ? (
+                  <Badge variant="pending">{aiRedirectBadge(selectedThread)}</Badge>
                 ) : null}
                 <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--border-default)] px-2.5 py-1.5">
                   <span className="text-xs font-medium text-[var(--text-secondary)]">

@@ -495,9 +495,10 @@ function visitTypeLabel(raw = {}) {
       raw.visit_label,
   ).toUpperCase()
   if (!value) return ''
-  if (value.includes('HERE')) return 'HERE'
+  if (value.includes('HERE') || value.includes('SMS_HERE_CHECKIN')) return 'HERE'
   if (value.includes('APPOINT') || value.includes('APPT')) return 'Appt'
   if (value.includes('CLAIM') || value.includes('STAFF')) return 'CLAIM'
+  if (value.includes('POST_VISIT_SMS')) return 'SMS'
   return textValue(
     raw.verifiedVisitType || raw.verified_visit_type || raw.visitType || raw.visit_type,
   )
