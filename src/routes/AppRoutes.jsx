@@ -30,6 +30,7 @@ import SocialIntegrationsPage from '../pages/super-admin/SocialIntegrationsPage'
 import AnalyticsPage from '../pages/super-admin/AnalyticsPage'
 import PlatformSettingsPage from '../pages/super-admin/PlatformSettingsPage'
 import SuperAdminBillingPage from '../pages/super-admin/SuperAdminBillingPage'
+import SuperAdminPilotReportPage from '../pages/super-admin/SuperAdminPilotReportPage'
 import EventsPage from '../pages/super-admin/EventsPage'
 import IntegrationHealthPage from '../pages/super-admin/IntegrationHealthPage'
 import PlatformNotificationsPage from '../pages/super-admin/PlatformNotificationsPage'
@@ -170,6 +171,10 @@ export default function AppRoutes() {
 
         <Route element={<RoleOutlet allowedRoles={[ROLES.SUPER_ADMIN]} />}>
           <Route path="super-admin/billing" element={<SuperAdminBillingPage />} />
+          <Route
+            path="super-admin/pilot-report"
+            element={<SuperAdminPilotReportPage />}
+          />
           <Route path="super-admin/dashboard" element={<SuperAdminDashboard />} />
           <Route path="super-admin/dealerships" element={<DealershipsPage />} />
           <Route

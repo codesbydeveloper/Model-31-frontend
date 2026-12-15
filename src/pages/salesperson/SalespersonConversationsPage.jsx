@@ -9,6 +9,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner'
 import StatusBadge from '../../components/common/StatusBadge'
 import { useToast } from '../../hooks/useToast'
 import salespersonConversationService from '../../services/api/salespersonConversationService'
+import { integrityBlockMessage } from '../../utils/integrityGuard'
 
 export default function SalespersonConversationsPage() {
   const { showToast } = useToast()
@@ -83,7 +84,11 @@ export default function SalespersonConversationsPage() {
       showToast('Message sent.')
       await loadThread(selectedId)
     } catch (err) {
-      showToast(err.message || 'Unable to send message.', 'error')
+      const integrityBlocked = integrityBlockMessage(err)
+      showToast(
+        integrityBlocked || err.message || 'Unable to send message.',
+        'error',
+      )
     } finally {
       setSending(false)
     }

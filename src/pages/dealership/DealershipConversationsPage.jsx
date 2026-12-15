@@ -18,6 +18,7 @@ import dealershipConversationService from '../../services/api/dealershipConversa
 import dealershipLeadService from '../../services/api/dealershipLeadService'
 import dealershipSalespersonService from '../../services/api/dealershipSalespersonService'
 import { tcpaBlockMessage } from '../../utils/tcpaGuard'
+import { integrityBlockMessage } from '../../utils/integrityGuard'
 
 const SEARCH_DEBOUNCE_MS = 400
 
@@ -409,16 +410,22 @@ export default function DealershipConversationsPage() {
       }
       await loadThreadDetail(selectedId)
     } catch (err) {
-      const blocked = tcpaBlockMessage(err)
-      if (blocked) {
-        setBlockReason(blocked)
-        showToast(blocked, 'error')
-        if (/opted out/i.test(blocked)) {
-          setSelectedLead((prev) => (prev ? { ...prev, optedOut: true } : prev))
-          patchThread(selectedId, { optedOut: true })
-        }
+      const integrityBlocked = integrityBlockMessage(err)
+      if (integrityBlocked) {
+        setBlockReason(integrityBlocked)
+        showToast(integrityBlocked, 'error')
       } else {
-        showToast(err.message || 'Unable to send message.', 'error')
+        const blocked = tcpaBlockMessage(err)
+        if (blocked) {
+          setBlockReason(blocked)
+          showToast(blocked, 'error')
+          if (/opted out/i.test(blocked)) {
+            setSelectedLead((prev) => (prev ? { ...prev, optedOut: true } : prev))
+            patchThread(selectedId, { optedOut: true })
+          }
+        } else {
+          showToast(err.message || 'Unable to send message.', 'error')
+        }
       }
     } finally {
       setSending(false)

@@ -20,6 +20,7 @@ import AcquisitionSignalsCard from '../../components/acquisition/AcquisitionSign
 import LeadClassificationCard from '../../components/leads/LeadClassificationCard'
 import PipelineBadge from '../../components/common/PipelineBadge'
 import { statusGuardMessage } from '../../utils/statusGuard'
+import { integrityBlockMessage } from '../../utils/integrityGuard'
 
 function formatTime(time) {
   if (!time) return ''
@@ -95,7 +96,11 @@ export default function SalespersonLeadDetailPage() {
       setNoteOpen(false)
       showToast('Note added.')
     } catch (err) {
-      showToast(err.message || 'Unable to add note.', 'error')
+      const integrityBlocked = integrityBlockMessage(err)
+      showToast(
+        integrityBlocked || err.message || 'Unable to add note.',
+        'error',
+      )
     } finally {
       setNoteSaving(false)
     }

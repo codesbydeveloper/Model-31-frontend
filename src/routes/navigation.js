@@ -81,6 +81,14 @@ export const ROLE_NAVIGATION = {
       description: 'Cars sold, amount owed, webhook health, export CSV, and View Rooftop.',
     },
     {
+      label: 'Pilot Report',
+      path: '/super-admin/pilot-report',
+      icon: FileText,
+      title: 'Pilot Report',
+      subtitle: 'Screen 4 · 30-day GM scorecard',
+      description: 'Generate the 8 KPIs, scorecard, review flags, and rooftop chain verify.',
+    },
+    {
       label: 'Quarantine Queue',
       path: '/super-admin/inventory/quarantine',
       icon: AlertTriangle,
