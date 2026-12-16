@@ -273,6 +273,14 @@ export async function getEmailAi() {
   }
 }
 
+export async function updateEmailAiEnabled(emailAiEnabled) {
+  const payload = await apiRequest('/api/dealership/email-ai', {
+    method: 'PUT',
+    body: { emailAiEnabled: Boolean(emailAiEnabled) },
+  })
+  return mapEmailAi(payload)
+}
+
 /** Small-dealer quick-start: name + cell + email → creates intake email. */
 export async function onboardEmailOnly(form) {
   const body = {
@@ -303,6 +311,7 @@ const dealershipSettingsService = {
   disconnectDealershipSmsAccount,
   deleteDealershipSmsAccount,
   getEmailAi,
+  updateEmailAiEnabled,
   onboardEmailOnly,
 }
 

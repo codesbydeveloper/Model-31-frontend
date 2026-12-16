@@ -459,7 +459,7 @@ export default function SuperAdminPilotReportPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              Security — Screen 4
+              Security 
             </h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
               PQC status, toxicity review flags, drift / insider alerts, and rooftop chain verify.
