@@ -96,6 +96,14 @@ export const ROLE_NAVIGATION = {
       subtitle: 'Held inventory rows',
       description: 'Approve or reject bad / unusual-price CSV rows before they go live.',
     },
+    {
+      label: 'Users',
+      path: '/super-admin/users',
+      icon: Users,
+      title: 'Users',
+      subtitle: 'Users & Roles',
+      description: 'Add users, pick a role, and type the dealership name.',
+    },
   ],
 
   [ROLES.DEALERSHIP_ADMIN]: [

@@ -132,17 +132,31 @@ export function mapSalesperson(raw) {
   }
 }
 
+function looksLikeDealershipId(value) {
+  const text = String(value || '').trim()
+  if (!text) return false
+  return (
+    /^\d+$/.test(text) ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(text) ||
+    /^[0-9a-f]{24}$/i.test(text) ||
+    /^(dlr_|dealer_|dealership_)/i.test(text)
+  )
+}
+
 function toApiPayload(form) {
+  const dealership = String(form.dealership || '').trim()
+  const unassigned = !dealership || dealership === 'Unassigned'
   const dealershipId =
-    !form.dealership || form.dealership === 'Unassigned'
-      ? null
-      : form.dealership
+    form.dealershipId ||
+    (!unassigned && looksLikeDealershipId(dealership) ? dealership : null)
 
   const payload = {
     name: String(form.name || '').trim(),
     email: String(form.email || '').trim(),
     role: form.role,
-    dealershipId,
+    dealershipId: unassigned ? null : dealershipId,
+    dealership: unassigned ? null : dealership,
+    dealershipName: unassigned ? null : dealership,
     phone: String(form.phone || '').trim(),
     status: form.status || 'Active',
   }

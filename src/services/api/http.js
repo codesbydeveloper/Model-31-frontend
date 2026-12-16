@@ -17,7 +17,7 @@ function expireSession() {
   } catch {
     // Ignore storage failures in private mode
   }
-  if (window.location.pathname !== '/login') {
+  if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
     window.location.replace('/login')
   }
 }

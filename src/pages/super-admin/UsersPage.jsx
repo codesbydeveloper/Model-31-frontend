@@ -16,7 +16,7 @@ import { sortBy } from '../../utils/table'
 import { useToast } from '../../hooks/useToast'
 import userService from '../../services/api/userService'
 import dealershipService from '../../services/api/dealershipService'
-import { USER_ROLES, USER_STATUSES } from '../../data/platformUsers'
+import { USER_ROLES, USER_STATUSES, usesDealershipDropdown } from '../../data/platformUsers'
 
 const PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 400
@@ -27,7 +27,8 @@ const EMPTY = {
   email: '',
   password: '',
   role: 'Salesperson',
-  dealership: 'Unassigned',
+  dealership: '',
+  dealershipId: '',
   phone: '',
   status: 'Active',
 }
@@ -120,38 +121,67 @@ export default function UsersPage() {
     [rows, sortKey, sortDir],
   )
 
-  const matchDealershipValue = (row) => {
-    if (row?.dealershipId) {
-      const byId = dealershipOptions.find((option) => option.value === row.dealershipId)
-      if (byId) return byId.value
-    }
-    if (!row?.dealership) return UNASSIGNED.value
-    const match = dealershipOptions.find(
-      (option) => option.value === row.dealership || option.label === row.dealership,
+  const dealershipChoices = useMemo(
+    () =>
+      dealershipOptions.filter(
+        (option) =>
+          option.value &&
+          option.value !== UNASSIGNED.value &&
+          option.label !== UNASSIGNED.label,
+      ),
+    [dealershipOptions],
+  )
+
+  const matchDealership = (dealershipId, dealershipName) => {
+    const id = String(dealershipId || '').trim()
+    const name = String(dealershipName || '').trim()
+    return (
+      dealershipChoices.find((option) => option.value === id) ||
+      dealershipChoices.find((option) => option.label === name || option.value === name) ||
+      null
     )
-    return match?.value || UNASSIGNED.value
   }
+
+  useEffect(() => {
+    if (!modalOpen || !usesDealershipDropdown(form.role)) return
+    const matched = matchDealership(form.dealershipId, form.dealership)
+    if (!matched) return
+    if (form.dealershipId === matched.value && form.dealership === matched.label) return
+    setForm((current) => ({
+      ...current,
+      dealershipId: matched.value,
+      dealership: matched.label,
+    }))
+  }, [modalOpen, form.role, form.dealershipId, form.dealership, dealershipChoices])
 
   const openCreate = () => {
     setEditing(null)
     setForm(EMPTY)
     setErrors({})
     setModalOpen(true)
+    void loadDealershipOptions()
   }
 
   const openEdit = (row) => {
     setEditing(row)
+    const dealershipName =
+      row.dealership && row.dealership !== 'Unassigned' && row.dealership !== '—'
+        ? row.dealership
+        : ''
+    const matched = matchDealership(row.dealershipId, dealershipName)
     setForm({
       name: row.name,
       email: row.email,
       password: '',
       role: row.role,
-      dealership: matchDealershipValue(row),
+      dealership: matched?.label || dealershipName,
+      dealershipId: matched?.value || row.dealershipId || '',
       phone: row.phone,
       status: row.status,
     })
     setErrors({})
     setModalOpen(true)
+    void loadDealershipOptions()
   }
 
   const onSubmit = async (e) => {
@@ -160,16 +190,34 @@ export default function UsersPage() {
     if (!form.name.trim()) next.name = 'Name is required.'
     if (!form.email.trim()) next.email = 'Email is required.'
     if (!editing && !form.password.trim()) next.password = 'Password is required.'
+    if (usesDealershipDropdown(form.role) && !String(form.dealershipId || '').trim()) {
+      next.dealership = 'Select a dealership.'
+    }
     setErrors(next)
     if (Object.keys(next).length) return
 
     setSaving(true)
     try {
+      const typed = String(form.dealership || '').trim()
+      const matched =
+        usesDealershipDropdown(form.role)
+          ? matchDealership(form.dealershipId, typed)
+          : dealershipOptions.find(
+              (option) =>
+                option.value !== UNASSIGNED.value &&
+                (option.label === typed || option.value === typed),
+            )
+      const payload = {
+        ...form,
+        dealership: matched?.label || typed,
+        dealershipId: matched?.value || form.dealershipId || null,
+        status: editing ? form.status : 'Active',
+      }
       if (editing) {
-        await userService.updateUser(editing.id, form)
+        await userService.updateUser(editing.id, payload)
         showToast('User updated successfully.')
       } else {
-        await userService.createUser(form)
+        await userService.createUser(payload)
         showToast('User added successfully.')
       }
       setModalOpen(false)
@@ -340,26 +388,61 @@ export default function UsersPage() {
           <Select
             label="Role"
             value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value })}
+            onChange={(e) => {
+              const role = e.target.value
+              setForm((current) => {
+                if (!usesDealershipDropdown(role)) return { ...current, role }
+                const matched = matchDealership(current.dealershipId, current.dealership)
+                return {
+                  ...current,
+                  role,
+                  dealershipId: matched?.value || '',
+                  dealership: matched?.label || '',
+                }
+              })
+            }}
             options={USER_ROLES}
           />
-          <Select
-            label="Dealership"
-            value={form.dealership}
-            onChange={(e) => setForm({ ...form, dealership: e.target.value })}
-            options={dealershipOptions}
-          />
+          {usesDealershipDropdown(form.role) ? (
+            <Select
+              label="Dealership"
+              value={form.dealershipId}
+              onChange={(e) => {
+                const dealershipId = e.target.value
+                const matched = dealershipChoices.find((option) => option.value === dealershipId)
+                setForm({
+                  ...form,
+                  dealershipId,
+                  dealership: matched?.label || '',
+                })
+              }}
+              options={dealershipChoices}
+              placeholder="Select dealership"
+              error={errors.dealership}
+            />
+          ) : (
+            <Input
+              label="Dealership"
+              value={form.dealership}
+              onChange={(e) => setForm({ ...form, dealership: e.target.value, dealershipId: '' })}
+              placeholder="Dealership name"
+              error={errors.dealership}
+            />
+          )}
           <Input
             label="Phone"
             value={form.phone}
             onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            containerClassName={editing ? '' : 'sm:col-span-2'}
           />
-          <Select
-            label="Status"
-            value={form.status}
-            onChange={(e) => setForm({ ...form, status: e.target.value })}
-            options={USER_STATUSES}
-          />
+          {editing ? (
+            <Select
+              label="Status"
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+              options={USER_STATUSES}
+            />
+          ) : null}
           <div className="mt-2 flex justify-end gap-2 sm:col-span-2">
             <Button type="button" variant="secondary" disabled={saving} onClick={() => setModalOpen(false)}>
               Cancel

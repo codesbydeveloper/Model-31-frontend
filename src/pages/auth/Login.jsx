@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 import Button from '../../components/common/Button'
 import Input from '../../components/common/Input'
 import Card from '../../components/common/Card'
-import Modal from '../../components/common/Modal'
 import { useAuth } from '../../hooks/useAuth'
 import { getDashboardPathForRole } from '../../data/roles'
 import { APP_NAME, APP_SUBTITLE } from '../../data/navigation'
@@ -13,13 +12,14 @@ const REMEMBER_EMAIL_KEY = 'autoflow_remember_email'
 
 export default function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { login, isAuthenticated, user } = useAuth()
 
   const [email, setEmail] = useState(() => {
     try {
-      return localStorage.getItem(REMEMBER_EMAIL_KEY) || ''
+      return location.state?.registeredEmail || localStorage.getItem(REMEMBER_EMAIL_KEY) || ''
     } catch {
-      return ''
+      return location.state?.registeredEmail || ''
     }
   })
   const [password, setPassword] = useState('')
@@ -32,8 +32,8 @@ export default function Login() {
   })
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState(location.state?.message || '')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [forgotOpen, setForgotOpen] = useState(false)
 
   useEffect(() => {
     document.title = `Sign In — ${APP_NAME}`
@@ -46,6 +46,7 @@ export default function Login() {
   const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
+    setSuccess('')
 
     if (!email.trim() || !password) {
       setError('Invalid email or password.')
@@ -100,6 +101,11 @@ export default function Login() {
               {error}
             </div>
           )}
+          {success && (
+            <div className="mb-4 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-muted)] px-3 py-2.5 text-sm text-[var(--text-primary)]">
+              {success}
+            </div>
+          )}
 
           <div className="space-y-4">
             <Input
@@ -137,7 +143,7 @@ export default function Login() {
             </div>
           </div>
 
-          <div className="mt-4 flex items-center justify-between gap-3">
+          <div className="mt-4">
             <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[var(--text-secondary)]">
               <input
                 type="checkbox"
@@ -148,13 +154,6 @@ export default function Login() {
               />
               Remember me
             </label>
-            <button
-              type="button"
-              className="text-sm font-medium text-[var(--brand-accent)] hover:underline"
-              onClick={() => setForgotOpen(true)}
-            >
-              Forgot Password?
-            </button>
           </div>
 
           <Button
@@ -165,35 +164,20 @@ export default function Login() {
           >
             {isSubmitting ? 'Signing in...' : 'Sign In'}
           </Button>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Link to="/privacy-policy">
-              <Button type="button" variant="secondary" className="w-full">
-                Privacy Policy
-              </Button>
-            </Link>
-            <Link to="/data-deletion">
-              <Button type="button" variant="secondary" className="w-full">
-                Data Deletion
-              </Button>
-            </Link>
-          </div>
         </form>
-      </Card>
 
-      <Modal
-        open={forgotOpen}
-        onClose={() => setForgotOpen(false)}
-        title="Forgot Password"
-      >
-        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-          Contact your administrator to reset your password.
-        </p>
-        <div className="mt-5 flex justify-end">
-          <Button variant="secondary" onClick={() => setForgotOpen(false)}>
-            Close
-          </Button>
+        <div className="border-t border-[var(--border-default)] bg-[var(--bg-muted)] px-5 py-4 text-center sm:px-7">
+          <p className="text-sm text-[var(--text-secondary)]">
+            New to {APP_NAME}?{' '}
+            <Link
+              to="/register"
+              className="font-semibold text-[var(--brand-accent)] underline-offset-2 transition-colors hover:text-[var(--brand-primary)] hover:underline"
+            >
+              Create an account
+            </Link>
+          </p>
         </div>
-      </Modal>
+      </Card>
     </div>
   )
 }

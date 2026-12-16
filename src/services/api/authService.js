@@ -100,4 +100,59 @@ export async function login(email, password) {
   }
 }
 
-export default { login }
+function toRegisterPayload(form) {
+  const dealership = String(form.dealership || '').trim()
+
+  return {
+    name: String(form.name || '').trim(),
+    email: String(form.email || '').trim(),
+    password: String(form.password || '').trim(),
+    role: form.role,
+    dealership: dealership || null,
+    dealershipName: dealership || null,
+    dealershipId: form.dealershipId || null,
+    phone: String(form.phone || '').trim(),
+    status: 'Active',
+  }
+}
+
+async function postJson(path, body) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(body),
+  })
+  const payload = await response.json().catch(() => null)
+  return { response, payload }
+}
+
+export async function register(form) {
+  const body = toRegisterPayload(form)
+  try {
+    let { response, payload } = await withLoading(() => postJson('/api/auth/register', body))
+
+    if (response.status === 404 || response.status === 405) {
+      ;({ response, payload } = await withLoading(() => postJson('/api/users', body)))
+    }
+
+    if (!response.ok || payload?.success === false) {
+      return {
+        success: false,
+        error: payload?.message || payload?.error || 'Unable to register.',
+      }
+    }
+
+    return {
+      success: true,
+      message: payload?.message || 'Account created. Sign in with your email and password.',
+    }
+  } catch {
+    return {
+      success: false,
+      error: `Cannot reach the server. Make sure the API is running at ${API_BASE_URL}.`,
+    }
+  }
+}
+
+export default { login, register }

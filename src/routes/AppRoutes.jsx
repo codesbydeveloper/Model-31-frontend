@@ -4,6 +4,7 @@ import AuthLayout from '../layouts/AuthLayout'
 import ProtectedRoute from './ProtectedRoute'
 import RoleRoute from './RoleRoute'
 import Login from '../pages/auth/Login'
+import Register from '../pages/auth/Register'
 import PrivacyPolicy from '../pages/PrivacyPolicy'
 import DataDeletion from '../pages/DataDeletion'
 import AccessDeniedPage from '../pages/AccessDeniedPage'
@@ -158,6 +159,7 @@ export default function AppRoutes() {
       <Route path="data-deletion" element={<DataDeletion />} />
       <Route element={<AuthLayout />}>
         <Route path="login" element={<Login />} />
+        <Route path="register" element={<Register />} />
         <Route path="script-approve/:token" element={<ScriptApprovePage />} />
       </Route>
 

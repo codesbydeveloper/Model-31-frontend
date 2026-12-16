@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../../config/api'
 import { apiRequest } from './http'
 
 function parseBrands(value) {
@@ -190,6 +191,21 @@ export async function getDealershipOptions() {
   return extractOptions(payload).map(mapOption).filter(Boolean)
 }
 
+export async function getRegisterDealershipOptions() {
+  const response = await fetch(`${API_BASE_URL}/api/dealerships/options`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+  })
+  const payload = await response.json().catch(() => null)
+  if (!response.ok || payload?.success === false) {
+    throw new Error(
+      payload?.message || payload?.error || `Request failed (${response.status})`,
+    )
+  }
+  return extractOptions(payload).map(mapOption).filter(Boolean)
+}
+
 export async function getDealershipStaff(id) {
   const payload = await apiRequest(`/api/dealerships/${encodeURIComponent(id)}/salespeople`)
   const data = payload?.data ?? payload
@@ -233,6 +249,7 @@ const dealershipService = {
   updateDealershipStatus,
   toggleDealershipStatus,
   getDealershipOptions,
+  getRegisterDealershipOptions,
   getDealershipStaff,
   getDealershipLeadList,
 }

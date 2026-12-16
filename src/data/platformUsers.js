@@ -100,4 +100,12 @@ export const USER_ROLES = [
   'Inventory Manager',
 ]
 
+export const REGISTER_ROLES = USER_ROLES.filter((role) => role !== 'Super Admin')
+
+export const DEALERSHIP_DROPDOWN_ROLES = ['Salesperson', 'Marketing Manager']
+
+export function usesDealershipDropdown(role) {
+  return DEALERSHIP_DROPDOWN_ROLES.includes(role)
+}
+
 export const USER_STATUSES = ['Active', 'Inactive', 'Suspended']

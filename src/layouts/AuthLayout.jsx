@@ -11,7 +11,7 @@ export default function AuthLayout() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(26,107,138,0.08),_transparent_55%)]"
       />
-      <div className="relative w-full max-w-md">
+      <div className="relative w-full max-w-xl">
         <div className="sr-only">
           <h1>{APP_NAME}</h1>
           <p>{APP_SUBTITLE}</p>
