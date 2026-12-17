@@ -324,7 +324,6 @@ export default function AppRoutes() {
           <Route path="dealership/inventory/batch-history" element={<InventoryBatchHistoryPage />} />
           <Route path="dealership/inventory/vehicle-locks" element={<VehicleLockViewPage />} />
           <Route path="dealership/inventory/audit-log" element={<AuditLogPage />} />
-          <Route path="dealership/ai-control" element={<AiControlPage />} />
           <Route path="dealership/content" element={<DealershipContentPage />} />
           <Route path="dealership/reports" element={<DealershipReportsPage />} />
           <Route

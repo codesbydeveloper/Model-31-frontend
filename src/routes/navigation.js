@@ -104,6 +104,14 @@ export const ROLE_NAVIGATION = {
       subtitle: 'Users & Roles',
       description: 'Add users, pick a role, and type the dealership name.',
     },
+    {
+      label: 'AI Control',
+      path: '/super-admin/ai-control',
+      icon: Bot,
+      title: 'AI Control',
+      subtitle: 'Global kill switch',
+      description: 'Pause or start Model 31 AI for every rooftop. ON is active. OFF is paused.',
+    },
   ],
 
   [ROLES.DEALERSHIP_ADMIN]: [

@@ -8,7 +8,6 @@ import Input from '../../components/common/Input'
 import Select from '../../components/common/Select'
 import Badge from '../../components/common/Badge'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
-import Toggle from '../../components/common/Toggle'
 import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../hooks/useToast'
 import dealershipSettingsService from '../../services/api/dealershipSettingsService'
@@ -102,8 +101,6 @@ export default function DealershipSettingsPage({ readOnly = false }) {
   const [savingOem, setSavingOem] = useState(false)
   const [emailDomain, setEmailDomain] = useState('')
   const [savingEmailDomain, setSavingEmailDomain] = useState(false)
-  const [emailAiEnabled, setEmailAiEnabled] = useState(false)
-  const [savingEmailAi, setSavingEmailAi] = useState(false)
 
   const applyAccount = useCallback((account, dealershipName = '') => {
     if (!account) {
@@ -126,21 +123,18 @@ export default function DealershipSettingsPage({ readOnly = false }) {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [account, settings, emailAi] = await Promise.all([
+      const [account, settings] = await Promise.all([
         dealershipSettingsService.getDealershipSmsAccount(),
         dealershipSettingsService.getDealershipSettings().catch(() => null),
-        dealershipSettingsService.getEmailAi().catch(() => null),
       ])
       applyAccount(account, user?.dealership || '')
       setOemLegalDisclaimer(settings?.oemLegalDisclaimer || '')
       setEmailDomain(settings?.emailDomain || '')
-      setEmailAiEnabled(Boolean(emailAi?.emailAiEnabled))
     } catch (err) {
       showToast(err?.message || 'Unable to load settings.', 'error')
       applyAccount(null, user?.dealership || '')
       setOemLegalDisclaimer('')
       setEmailDomain('')
-      setEmailAiEnabled(false)
     } finally {
       setLoading(false)
     }
@@ -367,32 +361,11 @@ export default function DealershipSettingsPage({ readOnly = false }) {
         managerEmail,
       })
       showToast(created.message || 'Intake email created.')
-      setEmailAiEnabled(Boolean(created.emailAiEnabled ?? true))
       await load()
     } catch (err) {
       showToast(err.message || 'Unable to create the intake email.', 'error')
     } finally {
       setActivating(false)
-    }
-  }
-
-  const toggleEmailAi = async (next) => {
-    if (locked || savingEmailAi) return
-    setSavingEmailAi(true)
-    try {
-      const saved = await dealershipSettingsService.updateEmailAiEnabled(next)
-      setEmailAiEnabled(Boolean(saved.emailAiEnabled))
-      showToast(saved.message || (next ? 'Email AI is on.' : 'Email AI is off.'))
-      if (saved.intakeEmail || saved.inboundEmail) {
-        setForm((prev) => ({
-          ...prev,
-          intakeEmail: saved.intakeEmail || saved.inboundEmail || prev.intakeEmail,
-        }))
-      }
-    } catch (err) {
-      showToast(err.message || 'Unable to update Email AI.', 'error')
-    } finally {
-      setSavingEmailAi(false)
     }
   }
 
@@ -710,25 +683,12 @@ export default function DealershipSettingsPage({ readOnly = false }) {
 
           {/* Intake email */}
           <Card className="space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-[var(--text-primary)]">Intake email</h2>
-                <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                  Lead sites send leads here. Copy and paste it into CarGurus, Craigslist, Facebook, and your website.
-                </p>
-              </div>
-              <Badge variant={emailAiEnabled ? 'ready' : 'warn'}>
-                {emailAiEnabled ? 'Email AI on' : 'Email AI off'}
-              </Badge>
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Intake email</h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                Lead sites send leads here. Copy and paste it into CarGurus, Craigslist, Facebook, and your website.
+              </p>
             </div>
-            <Toggle
-              id="email-ai-toggle"
-              label="Email AI"
-              description={emailAiEnabled ? 'On — this inbox is answered by Email AI.' : 'Off — Email AI is not answering this inbox.'}
-              checked={emailAiEnabled}
-              disabled={locked || savingEmailAi}
-              onChange={toggleEmailAi}
-            />
             {form.intakeEmail ? (
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="break-all font-mono text-sm text-[var(--text-primary)]">{form.intakeEmail}</p>

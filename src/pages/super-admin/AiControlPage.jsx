@@ -9,12 +9,13 @@ import ConfirmModal from '../../components/common/ConfirmModal'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import { useToast } from '../../hooks/useToast'
 import { useAuth } from '../../hooks/useAuth'
-import securityService, { canManageSecurity } from '../../services/api/securityService'
+import { ROLES } from '../../data/roles'
+import securityService from '../../services/api/securityService'
 
 export default function AiControlPage() {
   const { showToast } = useToast()
   const { user } = useAuth()
-  const canControl = canManageSecurity(user?.role)
+  const canControl = user?.role === ROLES.SUPER_ADMIN
   const [active, setActive] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -66,7 +67,7 @@ export default function AiControlPage() {
       <Breadcrumbs />
       <PageHeader
         title="AI Control"
-        description="Control whether Model 31 AI automation is allowed to run."
+        description="Global kill switch for Model 31 AI. Super Admin only."
       />
 
       <Card className="border-[var(--brand-primary)]">
@@ -76,11 +77,11 @@ export default function AiControlPage() {
               <Bot size={20} />
             </div>
             <div>
-              <h2 className="text-lg font-semibold">AI automation</h2>
+              <h2 className="text-lg font-semibold">Global kill switch</h2>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
                 {active
-                  ? 'AI automation is active and may perform enabled automated workflows.'
-                  : 'AI automation is paused. No AI-initiated automation will run.'}
+                  ? 'AI is active for every rooftop.'
+                  : 'AI is paused for every rooftop. New AI replies stop.'}
               </p>
             </div>
           </div>
@@ -94,7 +95,7 @@ export default function AiControlPage() {
             <Toggle
               id="ai-automation-toggle"
               label="AI automation"
-              description={active ? 'Active' : 'Paused'}
+              description={active ? 'ON — AI active' : 'OFF — AI paused'}
               checked={active}
               disabled={!canControl || saving}
               onChange={changeAutomation}
@@ -103,9 +104,7 @@ export default function AiControlPage() {
         </div>
 
         <p className="mt-5 text-xs text-[var(--text-muted)]">
-          {canControl
-            ? 'Only a dealership admin can turn automation on. It stays paused until that switch is saved.'
-            : 'Read-only. A dealership admin has to turn automation on.'}
+          Super Admin only. Toggle ON starts AI. Toggle OFF pauses AI. This is the global kill switch.
         </p>
       </Card>
 
@@ -114,9 +113,9 @@ export default function AiControlPage() {
         onClose={() => setEnablePending(false)}
         onConfirm={() => void savePaused(false)}
         loading={saving}
-        title="Activate AI automation?"
-        message="This allows enabled Model 31 AI automation workflows to run."
-        confirmLabel="Activate AI"
+        title="Turn AI on?"
+        message="This starts Model 31 AI for every rooftop."
+        confirmLabel="Turn AI on"
       />
     </div>
   )

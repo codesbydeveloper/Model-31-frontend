@@ -242,7 +242,7 @@ function mapEmailAi(raw) {
   const planType = textValue(source.planType || source.plan_type).toLowerCase()
   return {
     planType,
-    emailAiEnabled: boolValue(source.emailAiEnabled ?? source.email_ai_enabled, false),
+    emailAiEnabled: boolValue(source.emailAiEnabled ?? source.email_ai_enabled, true),
     inboundEmail: textValue(
       source.inboundEmail || source.inbound_email || source.intakeEmail || source.intake_email,
     ),
@@ -271,14 +271,6 @@ export async function getEmailAi() {
     if (err instanceof ApiError && err.status === 404) return null
     throw err
   }
-}
-
-export async function updateEmailAiEnabled(emailAiEnabled) {
-  const payload = await apiRequest('/api/dealership/email-ai', {
-    method: 'PUT',
-    body: { emailAiEnabled: Boolean(emailAiEnabled) },
-  })
-  return mapEmailAi(payload)
 }
 
 /** Small-dealer quick-start: name + cell + email → creates intake email. */
@@ -311,7 +303,6 @@ const dealershipSettingsService = {
   disconnectDealershipSmsAccount,
   deleteDealershipSmsAccount,
   getEmailAi,
-  updateEmailAiEnabled,
   onboardEmailOnly,
 }
 
