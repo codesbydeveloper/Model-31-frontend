@@ -291,6 +291,150 @@ export async function onboardEmailOnly(form) {
   return mapEmailAi(payload)
 }
 
+const VOICE_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+const DEFAULT_VOICE_HOURS = {
+  sun: null,
+  mon: { open: '09:00', close: '19:00' },
+  tue: { open: '09:00', close: '19:00' },
+  wed: { open: '09:00', close: '19:00' },
+  thu: { open: '09:00', close: '19:00' },
+  fri: { open: '09:00', close: '19:00' },
+  sat: { open: '09:00', close: '18:00' },
+}
+
+function phoneList(raw) {
+  if (Array.isArray(raw)) {
+    return [...new Set(raw.map((item) => textValue(item).replace(/\s/g, '')).filter(Boolean))]
+  }
+  const text = textValue(raw)
+  if (!text) return []
+  if (text.startsWith('[')) {
+    try {
+      return phoneList(JSON.parse(text))
+    } catch {
+      return []
+    }
+  }
+  return [...new Set(text.split(/[\n,;]+/).map((item) => item.replace(/\s/g, '')).filter(Boolean))]
+}
+
+function mapVoiceHours(raw) {
+  let source = raw
+  if (typeof raw === 'string') {
+    try {
+      source = JSON.parse(raw)
+    } catch {
+      source = null
+    }
+  }
+  const hours = {}
+  VOICE_DAYS.forEach((day) => {
+    const value = source && typeof source === 'object' ? source[day] : undefined
+    if (value == null || value === '' || value === false) {
+      hours[day] = source && typeof source === 'object' && Object.prototype.hasOwnProperty.call(source, day)
+        ? null
+        : DEFAULT_VOICE_HOURS[day]
+      return
+    }
+    if (typeof value === 'string') {
+      const [open, close] = value.split('-').map((item) => item.trim())
+      hours[day] = open && close ? { open, close } : null
+      return
+    }
+    const open = textValue(value.open || value.start)
+    const close = textValue(value.close || value.end)
+    hours[day] = open && close ? { open, close } : null
+  })
+  return hours
+}
+
+function mapVoiceSettings(raw) {
+  const source = unwrapRecord(raw) || {}
+  const staff = phoneList(
+    source.staffRingPhones || source.voiceStaffRingPhones || source.mainSalesLine || source.salesLine,
+  )
+  return {
+    hours: mapVoiceHours(source.hours || source.voiceHours || source.voice_hours_json),
+    staffRingPhones: staff,
+    bdcPhones: phoneList(source.bdcPhones || source.voiceBdcPhones || source.bdcTeamPhones),
+    transferTarget: textValue(source.transferTarget || source.voiceTransferTarget) || 'senior_closer',
+    timezone: textValue(source.timezone) || 'America/New_York',
+    ringSeconds: Number(source.ringSeconds || source.voiceRingSeconds) || 25,
+    answerMode: textValue(source.answerMode || source.voiceAnswerMode) || 'after_hours',
+  }
+}
+
+export function voiceStatusFor({ account = null, voiceError = '' } = {}) {
+  if (voiceError) {
+    return {
+      key: 'error',
+      variant: 'error',
+      swatch: '🟥',
+      label: 'Error',
+      message: voiceError || 'Voice settings could not be loaded.',
+    }
+  }
+
+  const carrier = textValue(account?.providerType)
+  const phone = textValue(account?.phoneNumber)
+  const connected = Boolean(account?.connected)
+
+  if (!account || !phone || !carrier) {
+    return {
+      key: 'setup',
+      variant: 'pending',
+      swatch: '🟨',
+      label: 'Setting up',
+      message: 'Connect the dealership carrier and phone number to turn Voice on.',
+    }
+  }
+
+  if (carrier.toLowerCase() !== 'twilio') {
+    return {
+      key: 'setup',
+      variant: 'pending',
+      swatch: '🟨',
+      label: 'Setting up',
+      message: `${carrier} texts can stay connected. Twilio is the live Voice carrier for now.`,
+    }
+  }
+
+  if (!connected) {
+    return {
+      key: 'setup',
+      variant: 'pending',
+      swatch: '🟨',
+      label: 'Setting up',
+      message: 'Twilio is saved, but the text account is disconnected. Connect it to turn Voice on.',
+    }
+  }
+
+  return {
+    key: 'live',
+    variant: 'ready',
+    swatch: '🟩',
+    label: 'Live',
+    message: 'Twilio Voice is live.',
+  }
+}
+
+export async function getVoiceSettings() {
+  const payload = await apiRequest('/api/dealership/voice-settings')
+  return mapVoiceSettings(payload)
+}
+
+export async function updateVoiceSettings(form = {}) {
+  const payload = await apiRequest('/api/dealership/voice-settings', {
+    method: 'PUT',
+    body: {
+      hours: mapVoiceHours(form.hours),
+      staffRingPhones: phoneList(form.staffRingPhones),
+      bdcPhones: phoneList(form.bdcPhones),
+    },
+  })
+  return mapVoiceSettings(payload)
+}
+
 const dealershipSettingsService = {
   getDealershipSettings,
   updateDealershipSettings,
@@ -304,6 +448,10 @@ const dealershipSettingsService = {
   deleteDealershipSmsAccount,
   getEmailAi,
   onboardEmailOnly,
+  getVoiceSettings,
+  updateVoiceSettings,
+  voiceStatusFor,
+  VOICE_DAYS,
 }
 
 export default dealershipSettingsService

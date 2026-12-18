@@ -108,6 +108,62 @@ function isVip(thread) {
   return Boolean(thread?.vipOnLot || thread?.onLotBadge)
 }
 
+function threadChannelBadges(thread) {
+  const channels = Array.isArray(thread?.channels) ? thread.channels : [thread?.channel]
+  const seen = new Set()
+  const badges = []
+  channels.forEach((channel) => {
+    const badge = channelBadge(channel)
+    if (seen.has(badge.label)) return
+    seen.add(badge.label)
+    badges.push(badge)
+  })
+  return badges.length ? badges : [channelBadge(thread?.channel)]
+}
+
+function threadHasVoice(thread, messages = []) {
+  if (thread?.voiceCallId || thread?.voiceRecordingUrl || thread?.voiceTranscript) return true
+  const channels = Array.isArray(thread?.channels) ? thread.channels : [thread?.channel]
+  if (channels.some((channel) => String(channel || '').toLowerCase().includes('voice'))) return true
+  return messages.some((message) => String(message?.channel || '').toLowerCase() === 'voice')
+}
+
+function formatCallDuration(value) {
+  const seconds = Number(value)
+  if (!Number.isFinite(seconds) || seconds < 0) return ''
+  const mins = Math.floor(seconds / 60)
+  const secs = Math.round(seconds % 60)
+  return mins ? `${mins}m ${secs}s` : `${secs}s`
+}
+
+function transferredToLabel(thread) {
+  const raw = String(thread?.voiceTransferredTo || thread?.transferredTo || '').trim()
+  const summary = String(thread?.voiceSummary || '')
+  const fromSummary = summary.match(/Transferred to ([^.]+)/i)
+  const value = raw || (fromSummary ? fromSummary[1].trim() : '')
+  if (!value) return ''
+  if (/bdc/i.test(value)) return 'Transferred to BDC team'
+  if (/closer/i.test(value)) return 'Transferred to Senior Closer'
+  return `Transferred to ${value}`
+}
+
+function missedTransferLabel(thread) {
+  if (thread?.voiceMissed || thread?.missed) return 'Missed → SMS sent'
+  const summary = String(thread?.voiceSummary || '')
+  if (/transfer missed|missed/i.test(summary)) return 'Missed → SMS sent'
+  return ''
+}
+
+function callTranscript(thread, messages = []) {
+  const saved = String(thread?.voiceTranscript || '').trim()
+  if (saved) return saved
+  return messages
+    .filter((message) => String(message?.channel || '').toLowerCase() === 'voice')
+    .map((message) => message.text)
+    .filter(Boolean)
+    .join('\n')
+}
+
 export default function DealershipConversationsPage() {
   const { showToast } = useToast()
   const [params] = useSearchParams()
@@ -127,6 +183,7 @@ export default function DealershipConversationsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [blockReason, setBlockReason] = useState('')
   const [copiedNote, setCopiedNote] = useState(false)
+  const [copyNotePreview, setCopyNotePreview] = useState('')
 
   const selectedThread = useMemo(
     () => threads.find((thread) => String(thread.id) === String(selectedId)) || null,
@@ -187,7 +244,6 @@ export default function DealershipConversationsPage() {
         setMessages(nextMessages)
         if (thread) {
           patchThread(leadId, {
-            ...thread,
             copyNote: thread.copyNote || undefined,
             humanTakeover: thread.humanTakeover,
             humanUntil: thread.humanUntil || undefined,
@@ -208,6 +264,15 @@ export default function DealershipConversationsPage() {
             aiRedirectTurn: thread.aiRedirectTurn ?? undefined,
             aiRedirectBadge: thread.aiRedirectBadge || undefined,
             aiRedirectScript: thread.aiRedirectScript || undefined,
+            channels: thread.channels || undefined,
+            voiceCallId: thread.voiceCallId || undefined,
+            voiceRecordingUrl: thread.voiceRecordingUrl || undefined,
+            voiceTranscript: thread.voiceTranscript || undefined,
+            voiceSummary: thread.voiceSummary || undefined,
+            voiceDuration: thread.voiceDuration ?? undefined,
+            voiceLeadId: thread.voiceLeadId || undefined,
+            voiceTransferredTo: thread.voiceTransferredTo || undefined,
+            voiceMissed: thread.voiceMissed,
           })
         }
         if (lead) {
@@ -250,6 +315,8 @@ export default function DealershipConversationsPage() {
     setDraft('')
     setBlockReason('')
     setCopiedNote(false)
+    setCopyNotePreview('')
+    setMessages([])
     const t = window.setTimeout(() => void loadThreadDetail(selectedId), 0)
     return () => window.clearTimeout(t)
   }, [selectedId, loadThreadDetail])
@@ -268,14 +335,42 @@ export default function DealershipConversationsPage() {
       showToast('No copy note on this thread yet.', 'error')
       return
     }
-    try {
-      await navigator.clipboard.writeText(note)
+    const markCopied = () => {
       setCopiedNote(true)
       showToast('Copy note copied.')
       window.setTimeout(() => setCopiedNote(false), 2000)
-    } catch {
-      showToast('Unable to copy the note.', 'error')
     }
+
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
+      await navigator.clipboard.writeText(note)
+      markCopied()
+      return
+    } catch {
+      // Fall through to the selected-textarea copy path
+    }
+
+    const area = document.createElement('textarea')
+    area.value = note
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.top = '8px'
+    area.style.left = '8px'
+    area.style.width = '1px'
+    area.style.height = '1px'
+    area.style.opacity = '0.01'
+    document.body.appendChild(area)
+    area.focus()
+    area.select()
+    area.setSelectionRange(0, note.length)
+    const copied = document.execCommand('copy')
+    document.body.removeChild(area)
+    if (copied) {
+      markCopied()
+      return
+    }
+    setCopyNotePreview(note)
+    showToast('Note is selected. Press Ctrl+C to copy.')
   }
 
   const toggleTakeover = async (nextValue) => {
@@ -433,13 +528,18 @@ export default function DealershipConversationsPage() {
   }
 
   const vip = isVip(selectedThread)
+  const hasVoiceCall = threadHasVoice(selectedThread, messages)
+  const durationLabel = formatCallDuration(selectedThread?.voiceDuration)
+  const transferLabel = transferredToLabel(selectedThread)
+  const missedLabel = missedTransferLabel(selectedThread)
+  const transcript = hasVoiceCall ? callTranscript(selectedThread, messages) : ''
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
       <Breadcrumbs />
       <PageHeader
         title="Inbox"
-        description="SMS and email threads in one list."
+        description="SMS, email, and voice threads in one list."
         actions={
           <SearchInput
             value={search}
@@ -470,7 +570,7 @@ export default function DealershipConversationsPage() {
           <Card className="max-h-[70vh] overflow-y-auto p-0">
             <ul>
               {threads.map((thread) => {
-                const badge = channelBadge(thread.channel || thread.channelBadge)
+                const badges = threadChannelBadges(thread)
                 const tier = tierBadge(thread)
                 const active = String(thread.id) === String(selectedId)
                 const threadVip = isVip(thread)
@@ -491,7 +591,13 @@ export default function DealershipConversationsPage() {
                         <p className="text-sm font-medium text-[var(--text-primary)]">
                           {thread.customerName}
                         </p>
-                        <Badge variant={badge.variant}>{badge.label}</Badge>
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {badges.map((badge) => (
+                            <Badge key={badge.label} variant={badge.variant}>
+                              {badge.label}
+                            </Badge>
+                          ))}
+                        </div>
                       </div>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         <Badge variant={tier.variant}>{tier.label}</Badge>
@@ -531,41 +637,33 @@ export default function DealershipConversationsPage() {
 
           {/* Thread detail */}
           <Card
-            className={`flex max-h-[70vh] flex-col p-4 ${
+            className={`flex max-h-[78vh] flex-col overflow-hidden p-4 ${
               vip ? 'ring-2 ring-orange-400/70' : ''
             }`}
           >
-            <div className="mb-3 space-y-3 border-b border-[var(--border-default)] pb-3">
+            <div className="mb-3 max-h-[52vh] space-y-3 overflow-y-auto border-b border-[var(--border-default)] pb-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-[var(--text-primary)]">
                       {selectedThread?.customerName || 'Thread'}
                     </p>
-                    {selectedThread ? (
-                      <>
-                        <Badge
-                          variant={
-                            channelBadge(
-                              selectedThread.channel || selectedThread.channelBadge,
-                            ).variant
-                          }
-                        >
-                          {
-                            channelBadge(
-                              selectedThread.channel || selectedThread.channelBadge,
-                            ).label
-                          }
-                        </Badge>
-                        <Badge variant={tierBadge(selectedThread).variant}>
-                          {tierBadge(selectedThread).label}
-                        </Badge>
-                        {isVip(selectedThread) ? (
-                          <Badge variant="warn">
-                            🟠 {selectedThread.onLotBadge || 'VIP ON LOT'}
+                    {selectedThread
+                      ? threadChannelBadges(selectedThread).map((badge) => (
+                          <Badge key={badge.label} variant={badge.variant}>
+                            {badge.label}
                           </Badge>
-                        ) : null}
-                      </>
+                        ))
+                      : null}
+                    {selectedThread ? (
+                      <Badge variant={tierBadge(selectedThread).variant}>
+                        {tierBadge(selectedThread).label}
+                      </Badge>
+                    ) : null}
+                    {isVip(selectedThread) ? (
+                      <Badge variant="warn">
+                        🟠 {selectedThread.onLotBadge || 'VIP ON LOT'}
+                      </Badge>
                     ) : null}
                     {selectedLead ? <ConsentBadge lead={selectedLead} /> : null}
                   </div>
@@ -594,11 +692,72 @@ export default function DealershipConversationsPage() {
                 </div>
               ) : null}
 
+              {hasVoiceCall ? (
+                <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-muted)] p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="warn">Voice</Badge>
+                    {durationLabel ? (
+                      <span className="text-sm font-medium text-[var(--text-primary)]">
+                        Duration {durationLabel}
+                      </span>
+                    ) : null}
+                    {transferLabel ? <Badge variant="ready">{transferLabel}</Badge> : null}
+                    {missedLabel ? <Badge variant="pending">{missedLabel}</Badge> : null}
+                  </div>
+                  {selectedThread?.voiceRecordingUrl ? (
+                    <audio
+                      key={selectedThread.voiceRecordingUrl}
+                      controls
+                      preload="metadata"
+                      src={selectedThread.voiceRecordingUrl}
+                      className="w-full"
+                    >
+                      Your browser cannot play this recording.
+                    </audio>
+                  ) : (
+                    <p className="text-sm text-[var(--text-secondary)]">No recording URL on this call yet.</p>
+                  )}
+                  {selectedThread?.voiceSummary ? (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                        Summary
+                      </p>
+                      <p className="mt-1 text-sm text-[var(--text-primary)]">{selectedThread.voiceSummary}</p>
+                    </div>
+                  ) : null}
+                  {transcript ? (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                        Transcript
+                      </p>
+                      <pre className="mt-1 whitespace-pre-wrap font-sans text-sm text-[var(--text-primary)]">
+                        {transcript}
+                      </pre>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={copyNote}>
                   {copiedNote ? <Check size={14} /> : <Copy size={14} />}
                   {copiedNote ? 'Copied' : 'Copy Note'}
                 </Button>
+                {copyNotePreview ? (
+                  <textarea
+                    readOnly
+                    value={copyNotePreview}
+                    aria-label="Copy note text"
+                    onFocus={(event) => event.target.select()}
+                    ref={(node) => {
+                      if (node) {
+                        node.focus()
+                        node.select()
+                      }
+                    }}
+                    className="input-field min-h-[88px] w-full resize-y text-xs"
+                  />
+                ) : null}
                 <Button
                   variant="secondary"
                   size="sm"

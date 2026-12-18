@@ -48,6 +48,41 @@ const EMPTY_QUICK_START = {
   managerEmail: '',
 }
 
+const VOICE_DAYS = [
+  ['sun', 'Sunday'],
+  ['mon', 'Monday'],
+  ['tue', 'Tuesday'],
+  ['wed', 'Wednesday'],
+  ['thu', 'Thursday'],
+  ['fri', 'Friday'],
+  ['sat', 'Saturday'],
+]
+
+const EMPTY_VOICE = {
+  hours: {
+    sun: null,
+    mon: { open: '09:00', close: '19:00' },
+    tue: { open: '09:00', close: '19:00' },
+    wed: { open: '09:00', close: '19:00' },
+    thu: { open: '09:00', close: '19:00' },
+    fri: { open: '09:00', close: '19:00' },
+    sat: { open: '09:00', close: '18:00' },
+  },
+  staffRingPhones: '',
+  bdcPhones: '',
+}
+
+function phonesToText(list) {
+  return Array.isArray(list) ? list.join(', ') : String(list || '')
+}
+
+function parsePhoneList(value) {
+  return String(value || '')
+    .split(/[\n,;]+/)
+    .map((item) => item.replace(/\s/g, ''))
+    .filter(Boolean)
+}
+
 function needsProfileId(providerType) {
   return PROFILE_PROVIDERS.has(providerType)
 }
@@ -101,6 +136,9 @@ export default function DealershipSettingsPage({ readOnly = false }) {
   const [savingOem, setSavingOem] = useState(false)
   const [emailDomain, setEmailDomain] = useState('')
   const [savingEmailDomain, setSavingEmailDomain] = useState(false)
+  const [voiceForm, setVoiceForm] = useState(EMPTY_VOICE)
+  const [voiceError, setVoiceError] = useState('')
+  const [savingVoice, setSavingVoice] = useState(false)
 
   const applyAccount = useCallback((account, dealershipName = '') => {
     if (!account) {
@@ -123,18 +161,34 @@ export default function DealershipSettingsPage({ readOnly = false }) {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [account, settings] = await Promise.all([
+      const [account, settings, voice] = await Promise.all([
         dealershipSettingsService.getDealershipSmsAccount(),
         dealershipSettingsService.getDealershipSettings().catch(() => null),
+        dealershipSettingsService.getVoiceSettings().catch((err) => ({
+          __error: err?.message || 'Voice settings could not be loaded.',
+        })),
       ])
       applyAccount(account, user?.dealership || '')
       setOemLegalDisclaimer(settings?.oemLegalDisclaimer || '')
       setEmailDomain(settings?.emailDomain || '')
+      if (voice?.__error) {
+        setVoiceForm(EMPTY_VOICE)
+        setVoiceError(voice.__error)
+      } else {
+        setVoiceForm({
+          hours: voice?.hours || EMPTY_VOICE.hours,
+          staffRingPhones: phonesToText(voice?.staffRingPhones),
+          bdcPhones: phonesToText(voice?.bdcPhones),
+        })
+        setVoiceError('')
+      }
     } catch (err) {
       showToast(err?.message || 'Unable to load settings.', 'error')
       applyAccount(null, user?.dealership || '')
       setOemLegalDisclaimer('')
       setEmailDomain('')
+      setVoiceForm(EMPTY_VOICE)
+      setVoiceError(err?.message || 'Voice settings could not be loaded.')
     } finally {
       setLoading(false)
     }
@@ -388,6 +442,59 @@ export default function DealershipSettingsPage({ readOnly = false }) {
 
   const a2pBadge = a2pBadgeFor(form.smsA2pStatus)
   const preview = form.firstMessagePreview || defaultFirstPreview(form.legalName)
+  const voiceBadge = dealershipSettingsService.voiceStatusFor({
+    account: form,
+    voiceError,
+  })
+
+  const patchVoiceHours = (day, patch) => {
+    setVoiceForm((prev) => {
+      const current = prev.hours?.[day]
+      if (patch.closed) {
+        return { ...prev, hours: { ...prev.hours, [day]: null } }
+      }
+      const nextDay = {
+        open: patch.open ?? current?.open ?? '09:00',
+        close: patch.close ?? current?.close ?? '19:00',
+      }
+      return { ...prev, hours: { ...prev.hours, [day]: nextDay } }
+    })
+  }
+
+  const saveVoice = async () => {
+    const staffRingPhones = parsePhoneList(voiceForm.staffRingPhones)
+    const bdcPhones = parsePhoneList(voiceForm.bdcPhones)
+    const badStaff = staffRingPhones.find((phone) => !isValidPhone(phone))
+    const badBdc = bdcPhones.find((phone) => !isValidPhone(phone))
+    if (badStaff) {
+      showToast('Staff ring phones must start with + and the country code.', 'error')
+      return
+    }
+    if (badBdc) {
+      showToast('BDC team phones must start with + and the country code.', 'error')
+      return
+    }
+
+    setSavingVoice(true)
+    try {
+      const saved = await dealershipSettingsService.updateVoiceSettings({
+        hours: voiceForm.hours,
+        staffRingPhones,
+        bdcPhones,
+      })
+      setVoiceForm({
+        hours: saved.hours || voiceForm.hours,
+        staffRingPhones: phonesToText(saved.staffRingPhones),
+        bdcPhones: phonesToText(saved.bdcPhones),
+      })
+      setVoiceError('')
+      showToast('Voice settings saved.')
+    } catch (err) {
+      showToast(err.message || 'Unable to save Voice settings.', 'error')
+    } finally {
+      setSavingVoice(false)
+    }
+  }
 
   return (
     <div className="mx-auto w-full max-w-3xl">
@@ -538,6 +645,117 @@ export default function DealershipSettingsPage({ readOnly = false }) {
                   ) : (
                     'Connect Dealership Phone & Carrier'
                   )}
+                </Button>
+              </div>
+            ) : null}
+          </Card>
+
+          {/* Step 8 — Voice card */}
+          <Card className="space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">Voice</h2>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                  Business hours, staff ring phones, and BDC team phones. Hot buyers transfer to
+                  the Senior Closer or BDC team.
+                </p>
+              </div>
+              <Badge variant={voiceBadge.variant}>
+                {voiceBadge.swatch} {voiceBadge.label}
+              </Badge>
+            </div>
+            <p className="text-sm text-[var(--text-secondary)]">{voiceBadge.message}</p>
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-[var(--text-primary)]">Business hours</p>
+              {VOICE_DAYS.map(([day, label]) => {
+                const value = voiceForm.hours?.[day]
+                const closed = !value
+                return (
+                  <div
+                    key={day}
+                    className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[7rem_auto_1fr_1fr]"
+                  >
+                    <p className="text-sm text-[var(--text-primary)]">{label}</p>
+                    <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                      <input
+                        type="checkbox"
+                        checked={closed}
+                        disabled={locked}
+                        onChange={(event) =>
+                          patchVoiceHours(day, { closed: event.target.checked })
+                        }
+                      />
+                      Closed
+                    </label>
+                    <Input
+                      label="Open"
+                      name={`${day}-open`}
+                      type="time"
+                      value={value?.open || '09:00'}
+                      disabled={locked || closed}
+                      onChange={(event) => patchVoiceHours(day, { open: event.target.value })}
+                    />
+                    <Input
+                      label="Close"
+                      name={`${day}-close`}
+                      type="time"
+                      value={value?.close || '19:00'}
+                      disabled={locked || closed}
+                      onChange={(event) => patchVoiceHours(day, { close: event.target.value })}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+
+            <div>
+              <Input
+                label="Staff ring phones"
+                name="staffRingPhones"
+                value={voiceForm.staffRingPhones}
+                placeholder="+13051112222, +13051113333"
+                autoComplete="off"
+                onChange={(event) =>
+                  setVoiceForm((prev) => ({ ...prev, staffRingPhones: event.target.value }))
+                }
+              />
+              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                During business hours these phones ring first. Separate numbers with commas.
+              </p>
+            </div>
+            <div>
+              <Input
+                label="BDC team phones"
+                name="bdcPhones"
+                value={voiceForm.bdcPhones}
+                placeholder="+13053334444, +13053335555"
+                autoComplete="off"
+                onChange={(event) =>
+                  setVoiceForm((prev) => ({ ...prev, bdcPhones: event.target.value }))
+                }
+              />
+              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                Used when a hot buyer asks for a person and the Senior Closer does not pick up.
+              </p>
+            </div>
+            <div>
+              <Input
+                label="Senior Closer cell"
+                name="voiceSeniorCloserMobile"
+                value={form.seniorCloserMobile}
+                disabled
+                placeholder="Save the Senior Closer cell in Manager & CRM"
+              />
+              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+                Already saved in Manager &amp; CRM. Transfers go to the Senior Closer or BDC team
+                only.
+              </p>
+            </div>
+            {!locked ? (
+              <div className="flex justify-end">
+                <Button onClick={saveVoice} disabled={savingVoice || Boolean(voiceError)}>
+                  {savingVoice ? <LoadingSpinner size={16} /> : 'Save Voice'}
                 </Button>
               </div>
             ) : null}

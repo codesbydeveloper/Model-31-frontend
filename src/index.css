@@ -175,6 +175,10 @@ textarea {
   cursor: not-allowed;
 }
 
+.btn svg {
+  flex-shrink: 0;
+}
+
 .btn-primary {
   background: var(--brand-primary);
   color: var(--text-inverse);

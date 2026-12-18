@@ -107,7 +107,7 @@ export default function BillboardVehicleShareButtons({
           key={key}
           size="sm"
           variant="secondary"
-          className="w-full justify-center"
+          className="w-full justify-center gap-1.5 px-2"
           disabled={!canShare || busy === key}
           onPointerEnter={() => prefetch(key)}
           onFocus={() => prefetch(key)}

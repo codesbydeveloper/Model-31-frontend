@@ -232,6 +232,32 @@ function mapConversation(raw) {
     // Step 6 — appointment reminder / no-show
     appointment,
     appointmentTime: appointment?.label || '',
+    channels: Array.isArray(raw.channels)
+      ? raw.channels.map((item) => textValue(item).toLowerCase()).filter(Boolean)
+      : channel
+        ? [channel]
+        : [],
+    voiceCallId: textValue(raw.voiceCallId || raw.voice_call_id || lead.voiceCallId),
+    voiceRecordingUrl: textValue(
+      raw.voiceRecordingUrl || raw.voice_recording_url || raw.recordingUrl || lead.voiceRecordingUrl,
+    ),
+    voiceTranscript: textValue(
+      raw.voiceTranscript || raw.voice_transcript || raw.transcript || lead.voiceTranscript,
+    ),
+    voiceSummary: textValue(raw.voiceSummary || raw.voice_summary || lead.voiceSummary),
+    voiceDuration:
+      raw.voiceDuration ?? raw.voice_duration ?? lead.voiceDuration ?? lead.voice_duration ?? null,
+    voiceLeadId: textValue(raw.voiceLeadId || raw.voice_lead_id || lead.voiceLeadId),
+    voiceTransferredTo: textValue(
+      raw.voiceTransferredTo ||
+        raw.voice_transferred_to ||
+        raw.transferredTo ||
+        raw.transferred_to ||
+        lead.voiceTransferredTo,
+    ),
+    voiceMissed: boolFlag(
+      raw.voiceMissed ?? raw.voice_missed ?? raw.missed ?? lead.voiceMissed ?? lead.voice_missed,
+    ),
   }
 }
 

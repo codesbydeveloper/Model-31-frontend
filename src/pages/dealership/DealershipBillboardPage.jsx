@@ -328,7 +328,7 @@ export default function DealershipBillboardPage() {
                         </p>
                       </div>
 
-                      <div className="mt-auto grid grid-cols-3 gap-2">
+                      <div className="mt-auto grid grid-cols-2 gap-2">
                         <BillboardVehicleShareButtons
                           dealerId={dealerId}
                           repCode={repCode}
@@ -338,7 +338,7 @@ export default function DealershipBillboardPage() {
                         <Button
                           size="sm"
                           variant="secondary"
-                          className="w-full justify-center"
+                          className="w-full justify-center gap-1.5 px-2"
                           disabled={!caption}
                           onClick={() => copy(caption, captionKey)}
                         >
@@ -348,7 +348,7 @@ export default function DealershipBillboardPage() {
                         <Button
                           size="sm"
                           variant="secondary"
-                          className="w-full justify-center"
+                          className="w-full justify-center gap-1.5 px-2"
                           disabled={!car.smsDeepLink}
                           onClick={() => copy(car.smsDeepLink, linkKey)}
                         >
@@ -358,7 +358,7 @@ export default function DealershipBillboardPage() {
                         {car.smsDeepLink ? (
                           <a
                             href={car.smsDeepLink}
-                            className="btn btn-sm btn-primary no-underline w-full justify-center"
+                            className="btn btn-sm btn-primary no-underline w-full justify-center gap-1.5 px-2"
                           >
                             <MessageSquareText size={14} />
                             Open text
@@ -370,7 +370,7 @@ export default function DealershipBillboardPage() {
                           <Button
                             size="sm"
                             variant="secondary"
-                            className="w-full justify-center"
+                            className="w-full justify-center gap-1.5 px-2"
                             disabled={downloadingQr === car.id}
                             onClick={() =>
                               downloadQr(
